@@ -17,7 +17,7 @@ if(process.env.ADMIN_PASSWORD){
   if(!/^[a-zA-Z0-9_]{3,32}$/.test(username)) throw new Error('ADMIN_USERNAME debe tener entre 3 y 32 caracteres alfanuméricos o guion bajo.');
   if(process.env.ADMIN_PASSWORD.length<10||process.env.ADMIN_PASSWORD.length>72) throw new Error('ADMIN_PASSWORD debe tener entre 10 y 72 caracteres.');
   const passwordHash=await bcrypt.hash(process.env.ADMIN_PASSWORD,12);
-  await pool.query('INSERT INTO users(username,password_hash,role) VALUES($1,$2,$3) ON CONFLICT(username) DO UPDATE SET password_hash=EXCLUDED.password_hash, role=EXCLUDED.role',[username,passwordHash,'admin']);
+  await pool.query('INSERT INTO users(username,password_hash,role) VALUES($1,$2,$3) ON CONFLICT(username) DO NOTHING',[username,passwordHash,'admin']);
   console.log('Cuenta administradora configurada.');
 }else{
   console.warn('ADMIN_PASSWORD no está configurada; no se creó ni actualizó la cuenta administradora.');

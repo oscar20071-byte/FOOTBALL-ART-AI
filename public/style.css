@@ -49,3 +49,5 @@ footer{display:flex;justify-content:center;align-items:center;gap:14px;flex-wrap
 [hidden]{display:none!important}
 @media(max-width:900px){.app{grid-template-columns:1fr}.side{display:none}.mobilebar{display:flex;position:sticky;top:68px;z-index:4;overflow-x:auto;gap:5px;padding:8px;background:#091724;border-bottom:1px solid var(--line)}.mobilebar button{white-space:nowrap;padding:8px 10px;background:transparent;color:var(--muted)}.mobilebar button.active{background:#10372f;color:var(--green)}.top{padding:0 15px}.content{padding:14px}.layout{grid-template-columns:1fr}#work>.heading{flex-wrap:wrap}}
 @media(max-width:560px){.content{padding:10px}.panel,.moduleView,#clubs,#play,#standings,#stats,#history,#audit{padding:13px}.enterComp{flex-wrap:wrap}.enterComp button{width:100%}#app>.heading{padding:20px}.heading h1{font-size:32px}footer{padding:18px 8px}}
+
+.work-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.layout.in-work{grid-template-columns:minmax(0,1fr)}.layout.in-work>section:first-child{display:none}#work>.heading{align-items:center}

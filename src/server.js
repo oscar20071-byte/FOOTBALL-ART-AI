@@ -30,6 +30,51 @@ app.get('/api/simulations/:id/verify',async(req,res)=>{const r=await q('SELECT r
 app.get('/api/competitions/:id/standings',member,async(req,res)=>{const r=await q('SELECT c.id,c.name,COALESCE(SUM(CASE WHEN s.home_club_id=c.id THEN 1 WHEN s.away_club_id=c.id THEN 1 ELSE 0 END),0)::int pj,COALESCE(SUM(CASE WHEN s.home_club_id=c.id AND s.home_goals>s.away_goals OR s.away_club_id=c.id AND s.away_goals>s.home_goals THEN 1 ELSE 0 END),0)::int wins,COALESCE(SUM(CASE WHEN s.home_goals=s.away_goals AND (s.home_club_id=c.id OR s.away_club_id=c.id) THEN 1 ELSE 0 END),0)::int draws,COALESCE(SUM(CASE WHEN s.home_club_id=c.id AND s.home_goals<s.away_goals OR s.away_club_id=c.id AND s.away_goals<s.home_goals THEN 1 ELSE 0 END),0)::int losses,COALESCE(SUM(CASE WHEN s.home_club_id=c.id THEN s.home_goals WHEN s.away_club_id=c.id THEN s.away_goals ELSE 0 END),0)::int gf,COALESCE(SUM(CASE WHEN s.home_club_id=c.id THEN s.away_goals WHEN s.away_club_id=c.id THEN s.home_goals ELSE 0 END),0)::int gc FROM clubs c LEFT JOIN simulations s ON s.competition_id=c.competition_id AND (s.home_club_id=c.id OR s.away_club_id=c.id) WHERE c.competition_id=$1 GROUP BY c.id,c.name',[req.params.id]);res.json({standings:r.rows.map(x=>({...x,gd:x.gf-x.gc,points:x.wins*3+x.draws})).sort((a,b)=>b.points-a.points||b.gd-a.gd||b.gf-a.gf)});});
 app.get('/api/competitions/:id/stats',member,async(req,res)=>{const r=await q('SELECT COUNT(*)::int matches,COALESCE(SUM(home_goals+away_goals),0)::int goals,COALESCE(ROUND(AVG(home_goals+away_goals),2),0)::float goals_per_match,COALESCE(MAX(home_goals+away_goals),0)::int most_goals FROM simulations WHERE competition_id=$1',[req.params.id]);res.json({stats:r.rows[0]});});
 app.get('/api/competitions/:id/audit',member,async(req,res)=>{const r=await q('SELECT id,sha256,created_at FROM simulations WHERE competition_id=$1 ORDER BY id',[req.params.id]);res.json({records:r.rows,total:r.rowCount});});
+
+async function ensureExtendedSchema(){
+ await q(`
+ ALTER TABLE clubs ADD COLUMN IF NOT EXISTS logo_url TEXT;
+ ALTER TABLE clubs ADD COLUMN IF NOT EXISTS media_url TEXT;
+ ALTER TABLE clubs ADD COLUMN IF NOT EXISTS stadium_name VARCHAR(100);
+ ALTER TABLE clubs ADD COLUMN IF NOT EXISTS division VARCHAR(60);
+ CREATE TABLE IF NOT EXISTS players(
+  id BIGSERIAL PRIMARY KEY, competition_id BIGINT NOT NULL REFERENCES competitions(id) ON DELETE CASCADE,
+  club_id BIGINT NOT NULL REFERENCES clubs(id) ON DELETE CASCADE, name VARCHAR(100) NOT NULL,
+  number INT, position VARCHAR(8) NOT NULL DEFAULT 'MC', overall INT NOT NULL DEFAULT 60 CHECK(overall BETWEEN 1 AND 99),
+  primary_role VARCHAR(30), secondary_role VARCHAR(30), tertiary_role VARCHAR(30), quaternary_role VARCHAR(30),
+  apps INT NOT NULL DEFAULT 0, goals INT NOT NULL DEFAULT 0, assists INT NOT NULL DEFAULT 0,
+  clean_sheets INT NOT NULL DEFAULT 0, minutes INT NOT NULL DEFAULT 0, yellow_cards INT NOT NULL DEFAULT 0,
+  red_cards INT NOT NULL DEFAULT 0, created_at TIMESTAMPTZ DEFAULT NOW()
+ );
+ CREATE INDEX IF NOT EXISTS players_competition_idx ON players(competition_id);
+ CREATE TABLE IF NOT EXISTS lineups(
+  id BIGSERIAL PRIMARY KEY, competition_id BIGINT NOT NULL REFERENCES competitions(id) ON DELETE CASCADE,
+  club_id BIGINT NOT NULL REFERENCES clubs(id) ON DELETE CASCADE, formation VARCHAR(20) NOT NULL DEFAULT '4-3-3',
+  starters JSONB NOT NULL DEFAULT '[]'::jsonb, substitutes JSONB NOT NULL DEFAULT '[]'::jsonb,
+  updated_at TIMESTAMPTZ DEFAULT NOW(), UNIQUE(club_id)
+ );
+ CREATE TABLE IF NOT EXISTS stadiums(
+  id BIGSERIAL PRIMARY KEY, competition_id BIGINT NOT NULL REFERENCES competitions(id) ON DELETE CASCADE,
+  club_id BIGINT REFERENCES clubs(id) ON DELETE SET NULL, name VARCHAR(100) NOT NULL,
+  capacity INT NOT NULL DEFAULT 10000, city VARCHAR(100), created_at TIMESTAMPTZ DEFAULT NOW()
+ );
+ CREATE TABLE IF NOT EXISTS discipline_records(
+  id BIGSERIAL PRIMARY KEY, competition_id BIGINT NOT NULL REFERENCES competitions(id) ON DELETE CASCADE,
+  player_id BIGINT NOT NULL REFERENCES players(id) ON DELETE CASCADE, kind VARCHAR(20) NOT NULL CHECK(kind IN('injury','suspension')),
+  detail VARCHAR(180) NOT NULL, matches_remaining INT NOT NULL DEFAULT 1, created_at TIMESTAMPTZ DEFAULT NOW()
+ );
+ `);
+}
+app.get('/api/competitions/:id/players',member,async(req,res)=>{const r=await q('SELECT p.*,c.name club_name FROM players p JOIN clubs c ON c.id=p.club_id WHERE p.competition_id=$1 ORDER BY c.name,p.position,p.number NULLS LAST,p.name',[req.params.id]);res.json({players:r.rows});});
+app.post('/api/competitions/:id/players',member,async(req,res)=>{const b=req.body,name=String(b.name||'').trim(),clubId=Number(b.clubId),position=String(b.position||'MC').toUpperCase(),overall=Math.max(1,Math.min(99,Number(b.overall)||60));if(name.length<2||name.length>100||!clubId||!['POR','DFC','LI','LD','MCD','MC','MCO','EI','ED','DC','SD'].includes(position))return res.status(400).json({error:'Revisa nombre, club y posición.'});const c=await q('SELECT id FROM clubs WHERE id=$1 AND competition_id=$2',[clubId,req.params.id]);if(!c.rowCount)return res.status(400).json({error:'El club no pertenece a esta competición.'});const r=await q('INSERT INTO players(competition_id,club_id,name,number,position,overall,primary_role,secondary_role,tertiary_role,quaternary_role) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING *',[req.params.id,clubId,name,b.number?Number(b.number):null,position,overall,b.primaryRole||null,b.secondaryRole||null,b.tertiaryRole||null,b.quaternaryRole||null]);res.status(201).json({player:r.rows[0]});});
+app.put('/api/players/:playerId',async(req,res)=>{const b=req.body;const p=await q('SELECT competition_id FROM players WHERE id=$1',[req.params.playerId]);if(!p.rowCount)return res.status(404).json({error:'Jugador no encontrado.'});if(req.session.user?.role!=='admin'){const saved=req.session.competitionKeys?.[String(p.rows[0].competition_id)],c=await q('SELECT access_key_hash FROM competitions WHERE id=$1',[p.rows[0].competition_id]);if(!saved||!c.rowCount||saved!==c.rows[0].access_key_hash)return res.status(403).json({error:'Sin acceso a esta competición.'});}const r=await q('UPDATE players SET name=COALESCE($1,name),number=$2,position=COALESCE($3,position),overall=COALESCE($4,overall),primary_role=$5,secondary_role=$6,tertiary_role=$7,quaternary_role=$8,club_id=COALESCE($9,club_id) WHERE id=$10 RETURNING *',[b.name?String(b.name).trim():null,b.number?Number(b.number):null,b.position?String(b.position).toUpperCase():null,b.overall?Math.max(1,Math.min(99,Number(b.overall))):null,b.primaryRole||null,b.secondaryRole||null,b.tertiaryRole||null,b.quaternaryRole||null,b.clubId?Number(b.clubId):null,req.params.playerId]);res.json({player:r.rows[0]});});
+app.get('/api/competitions/:id/lineups/:clubId',member,async(req,res)=>{const r=await q('SELECT * FROM lineups WHERE competition_id=$1 AND club_id=$2',[req.params.id,req.params.clubId]);res.json({lineup:r.rows[0]||null});});
+app.put('/api/competitions/:id/lineups/:clubId',member,async(req,res)=>{const b=req.body,formation=String(b.formation||'4-3-3'),starters=Array.isArray(b.starters)?b.starters:[],substitutes=Array.isArray(b.substitutes)?b.substitutes:[];const c=await q('SELECT id FROM clubs WHERE id=$1 AND competition_id=$2',[req.params.clubId,req.params.id]);if(!c.rowCount)return res.status(404).json({error:'Club no encontrado.'});const r=await q('INSERT INTO lineups(competition_id,club_id,formation,starters,substitutes) VALUES($1,$2,$3,$4,$5) ON CONFLICT(club_id) DO UPDATE SET formation=EXCLUDED.formation,starters=EXCLUDED.starters,substitutes=EXCLUDED.substitutes,updated_at=NOW() RETURNING *',[req.params.id,req.params.clubId,formation,JSON.stringify(starters),JSON.stringify(substitutes)]);res.json({lineup:r.rows[0]});});
+app.get('/api/competitions/:id/stadiums',member,async(req,res)=>{const r=await q('SELECT s.*,c.name club_name FROM stadiums s LEFT JOIN clubs c ON c.id=s.club_id WHERE s.competition_id=$1 ORDER BY s.name',[req.params.id]);res.json({stadiums:r.rows});});
+app.post('/api/competitions/:id/stadiums',member,async(req,res)=>{const b=req.body,n=String(b.name||'').trim();if(n.length<2||n.length>100)return res.status(400).json({error:'Nombre de estadio inválido.'});const r=await q('INSERT INTO stadiums(competition_id,club_id,name,capacity,city) VALUES($1,$2,$3,$4,$5) RETURNING *',[req.params.id,b.clubId?Number(b.clubId):null,n,Math.max(0,Number(b.capacity)||10000),String(b.city||'').slice(0,100)]);res.status(201).json({stadium:r.rows[0]});});
+app.get('/api/competitions/:id/discipline',member,async(req,res)=>{const r=await q("SELECT d.*,p.name player_name,c.name club_name FROM discipline_records d JOIN players p ON p.id=d.player_id JOIN clubs c ON c.id=p.club_id WHERE d.competition_id=$1 ORDER BY d.created_at DESC",[req.params.id]);res.json({records:r.rows});});
+app.post('/api/competitions/:id/discipline',member,async(req,res)=>{const b=req.body,kind=String(b.kind||''),detail=String(b.detail||'').trim(),playerId=Number(b.playerId);if(!['injury','suspension'].includes(kind)||!playerId||detail.length<2)return res.status(400).json({error:'Datos del registro no válidos.'});const p=await q('SELECT id FROM players WHERE id=$1 AND competition_id=$2',[playerId,req.params.id]);if(!p.rowCount)return res.status(400).json({error:'Jugador no válido.'});const r=await q('INSERT INTO discipline_records(competition_id,player_id,kind,detail,matches_remaining) VALUES($1,$2,$3,$4,$5) RETURNING *',[req.params.id,playerId,kind,detail,Math.max(1,Number(b.matchesRemaining)||1)]);res.status(201).json({record:r.rows[0]});});
+
 app.get('/api/health',async(req,res)=>{await q('SELECT 1');res.json({ok:true,service:'G.O.A.T.'});});
 app.use((e,req,res,next)=>{console.error(e);res.status(500).json({error:'Error interno.'});});
-app.listen(Number(process.env.PORT)||3000,()=>console.log('G.O.A.T. escuchando.'));
+ensureExtendedSchema().then(()=>app.listen(Number(process.env.PORT)||3000,()=>console.log('G.O.A.T. escuchando.'))).catch(e=>{console.error('No se pudo preparar el esquema ampliado:',e);process.exit(1)});

@@ -1,29 +1,40 @@
-# G.O.A.T. — Football Simulator
+# FOOTBALL ART AI
 
-Aplicación inicial con Node.js, Express y PostgreSQL.
+Estudio creativo para generar diseños futbolísticos con IA y crear cartas personalizadas.
 
-## Incluye
-- Acceso mediante usuario y contraseña, sin correo electrónico.
-- Contraseñas con bcrypt (coste 12); SHA-256 se reserva para huellas de simulación.
-- Roles administrador/usuario.
-- No hay competiciones precargadas: el administrador las crea.
-- Clave de acceso única por competición.
-- Creación de clubes, simulación de partidos e historial.
-- Huella SHA-256 de 64 caracteres para cada simulación y endpoint de verificación.
-- Interfaz oscura adaptable.
+## Funciones
+- Generación de imágenes a partir de descripciones con OpenAI Images API.
+- Formatos vertical, cuadrado y horizontal.
+- Editor de cartas en el navegador: imagen, nombre, media, posición, club, tema y estadísticas.
+- Exportación de cartas e imágenes en PNG.
+- Galería de las imágenes generadas durante la sesión.
+- Sin cuentas, contraseñas, PostgreSQL ni base de datos.
+- Diseño adaptable a móvil y escritorio.
 
-## Inicio local
-1. Copia .env.example a .env.
-2. Cambia ADMIN_PASSWORD y SESSION_SECRET.
-3. Ejecuta `docker compose up -d db`.
-4. Ejecuta `npm install`.
-5. Ejecuta `npm run db:init`.
-6. Ejecuta `npm start` y abre http://localhost:3000.
+## Requisitos
+- Node.js 20 o superior.
+- Una clave de API de OpenAI con acceso y facturación configurados.
+- Un hosting que ejecute Node.js (GitHub Pages por sí solo no ejecuta el backend).
 
-El administrador inicial se crea solo si la tabla de usuarios está vacía y ADMIN_PASSWORD está definida.
+## Ejecutar localmente
+1. Instala dependencias: `npm install`.
+2. Copia `.env.example` a `.env`.
+3. Añade tu clave en `OPENAI_API_KEY`.
+4. Ejecuta `npm start`.
+5. Abre `http://localhost:3000`.
 
 ## Despliegue
-GitHub almacena el código; GitHub Pages no ejecuta Node.js ni PostgreSQL. Despliega el servicio Node en un hosting de backend y conecta PostgreSQL administrado. Configura DATABASE_URL, SESSION_SECRET, NODE_ENV=production y DATABASE_SSL=true si el proveedor requiere SSL.
+Despliega este repositorio en un servicio compatible con Node.js. Configura estas variables en la sección Environment Variables / Secrets del hosting:
 
-## Nota sobre SHA-256
-La huella detecta cambios en el resultado mientras el hash almacenado permanezca confiable. Un administrador con acceso directo a la base de datos podría cambiar tanto el resultado como el hash; para una prueba más fuerte se recomienda firma digital con clave privada externa o anclaje independiente.
+- `OPENAI_API_KEY`: clave secreta de OpenAI.
+- `OPENAI_IMAGE_MODEL`: opcional; por defecto `gpt-image-2.6-flare`.
+- `NODE_ENV=production`.
+- `PORT`: normalmente lo asigna el hosting.
+
+No pongas la clave de API en archivos HTML, JavaScript del navegador, repositorios públicos ni capturas. El navegador llama a `/api/generate`; el servidor conserva la clave y se comunica con OpenAI.
+
+## Costes y límites
+Las generaciones de imágenes mediante la API pueden tener coste según el modelo y la configuración de la cuenta. La app limita las solicitudes por dirección IP para evitar envíos repetidos. Revisa el uso y los límites de tu cuenta de API.
+
+## Privacidad
+Las imágenes generadas y el historial de esta primera versión se mantienen en la sesión del navegador. Descarga las creaciones que quieras conservar.

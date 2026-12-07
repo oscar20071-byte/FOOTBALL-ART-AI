@@ -10,7 +10,15 @@ CREATE TABLE IF NOT EXISTS competition_members(competition_id BIGINT REFERENCES 
 CREATE TABLE IF NOT EXISTS clubs(id BIGSERIAL PRIMARY KEY,competition_id BIGINT REFERENCES competitions(id) ON DELETE CASCADE,name VARCHAR(90) NOT NULL,strength INT NOT NULL DEFAULT 65 CHECK(strength BETWEEN 1 AND 99),UNIQUE(competition_id,name));
 CREATE TABLE IF NOT EXISTS simulations(id BIGSERIAL PRIMARY KEY,competition_id BIGINT REFERENCES competitions(id) ON DELETE CASCADE,home_club_id BIGINT REFERENCES clubs(id),away_club_id BIGINT REFERENCES clubs(id),home_goals INT NOT NULL,away_goals INT NOT NULL,result JSONB NOT NULL,sha256 CHAR(64) UNIQUE NOT NULL,created_by BIGINT REFERENCES users(id),created_at TIMESTAMPTZ DEFAULT NOW());
 `);
-const exists=await pool.query('SELECT id FROM users LIMIT 1');
-if(!exists.rowCount&&process.env.ADMIN_PASSWORD){const hash=await bcrypt.hash(process.env.ADMIN_PASSWORD,12);await pool.query('INSERT INTO users(username,password_hash,role) VALUES($1,$2,$3)',[process.env.ADMIN_USERNAME||'admin',hash,'admin']);console.log('Administrador inicial creado.');}
+if(process.env.ADMIN_PASSWORD){
+  const username=process.env.ADMIN_USERNAME||'admin';
+  if(!/^[a-zA-Z0-9_]{3,32}$/.test(username)) throw new Error('ADMIN_USERNAME debe tener entre 3 y 32 caracteres alfanuméricos o guion bajo.');
+  if(process.env.ADMIN_PASSWORD.length<10||process.env.ADMIN_PASSWORD.length>72) throw new Error('ADMIN_PASSWORD debe tener entre 10 y 72 caracteres.');
+  const passwordHash=await bcrypt.hash(process.env.ADMIN_PASSWORD,12);
+  await pool.query('INSERT INTO users(username,password_hash,role) VALUES($1,$2,$3) ON CONFLICT(username) DO UPDATE SET password_hash=EXCLUDED.password_hash, role=EXCLUDED.role',[username,passwordHash,'admin']);
+  console.log('Cuenta administradora configurada.');
+}else{
+  console.warn('ADMIN_PASSWORD no está configurada; no se creó ni actualizó la cuenta administradora.');
+}
 console.log('Esquema G.O.A.T. listo.');
 })().catch(e=>{console.error(e);process.exit(1)}).finally(()=>pool.end());

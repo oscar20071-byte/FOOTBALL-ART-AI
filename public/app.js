@@ -1,88 +1,176 @@
-const $=s=>document.querySelector(s);let user=null,comp=null,clubs=[];let currentView='home';
-async function copyText(value,label='Contenido'){try{await navigator.clipboard.writeText(value);msg(label+' copiado para Discord.');}catch{const t=document.createElement('textarea');t.value=value;document.body.appendChild(t);t.select();document.execCommand('copy');t.remove();msg(label+' copiado.');}}
-function copyButton(id,label,text){return '<button type="button" class="hashbtn" data-copy="'+id+'">📋 Copiar '+label+'</button>';} 
-function msg(t){const x=$('#toast');x.textContent=t;x.classList.add('show');setTimeout(()=>x.classList.remove('show'),2800)}
-async function api(path,opts={}){const r=await fetch('/api'+path,{method:opts.method||'GET',headers:{'Content-Type':'application/json'},body:opts.body?JSON.stringify(opts.body):undefined});const d=await r.json();if(!r.ok)throw Error(d.error||'Error');return d}
-const formatNames={playoffs_ascenso:'Playoffs de ascenso',liga_una_vuelta:'Liga a una vuelta',liga_dos_vueltas:'Liga a dos vueltas',segunda_division:'Segunda División',super_copa_europa:'Super Copa de Europa',eliminacion_directa:'Eliminación directa',doble_partido:'Eliminación a doble partido',grupos_eliminatorias:'Grupos + eliminatorias',grupos_cuadrangular:'Grupos + cuadrangular final',playoffs:'Playoffs',liga_playoffs:'Liga + playoffs',repechaje:'Torneo de repechaje',copa_ida_vuelta:'Copa con ida y vuelta',triangular:'Torneo triangular',liguilla:'Liguilla',mundial:'Formato Mundial',eurocopa:'Formato Eurocopa',copa_america:'Formato Copa América',nations_league:'Nations League',clasificatorias:'Clasificatorias internacionales',amistosos:'Amistosos internacionales'};
-const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-function renderAdmin(){const isAdmin=user?.role==='admin';$('#admin').hidden=!isAdmin;$('#changeKey').hidden=!isAdmin;$('#role').textContent=isAdmin?'ADMINISTRADOR':'';$('#session').innerHTML=isAdmin?'<span>Administrador: '+esc(user.username)+'</span> <button class="secondary" id="logout">Salir</button>':'';if($('#logout'))$('#logout').onclick=async()=>{await api('/logout',{method:'POST'});user=null;renderAdmin();msg('Sesión administrativa cerrada.');};}
-$('#adminAccess').onclick=()=>{$('#adminLogin').hidden=false;$('#adminLogin').scrollIntoView({behavior:'smooth'});};
-$('#closeAdmin').onclick=()=>$('#adminLogin').hidden=true;
-$('#authForm').onsubmit=async e=>{e.preventDefault();try{const d=await api('/login',{method:'POST',body:Object.fromEntries(new FormData(e.target))});user=d.user;if(user.role!=='admin'){await api('/logout',{method:'POST'});user=null;throw Error('Esta entrada es exclusiva para administradores.');}$('#adminLogin').hidden=true;e.target.reset();renderAdmin();loadComps();msg('Acceso de administrador concedido.');}catch(x){msg(x.message)}};
-function render(){renderAdmin();loadComps();}
-async function loadComps(){try{const d=await api('/competitions');$('#comps').innerHTML=d.competitions.length?d.competitions.map(c=>'<article class="compCard"><div class="comp" data-id="'+c.id+'"><b>'+esc(c.name)+'</b><small>'+esc(c.season)+' · '+esc(formatNames[c.format]||c.format)+'</small></div><form class="enterComp" data-id="'+c.id+'"><input name="accessKey" placeholder="Clave de acceso" aria-label="Clave de acceso para '+esc(c.name)+'" '+(user?.role==='admin'?'':'required')+'><button class="primary">Entrar</button></form>'+(user?.role==='admin'?'<button type="button" class="danger deleteComp" data-id="'+c.id+'">Eliminar competición</button>':'')+'</article>').join(''):'<p class="empty">Todavía no hay competiciones. El administrador publicará las competiciones aquí.</p>';document.querySelectorAll('.enterComp').forEach(form=>form.onsubmit=async e=>{e.preventDefault();try{const c=d.competitions.find(x=>String(x.id)===form.dataset.id);const key=String(new FormData(form).get('accessKey')||'').trim();if(user?.role!=='admin'||key)await api('/competitions/join',{method:'POST',body:{competitionId:form.dataset.id,accessKey:key}});await openComp(c);msg((user?.role==='admin'&&!key?'Acceso de administrador a ':'Acceso concedido a ')+c.name+'.');}catch(x){msg(x.message)}});document.querySelectorAll('.deleteComp').forEach(btn=>btn.onclick=async()=>{const c=d.competitions.find(x=>String(x.id)===btn.dataset.id);if(!c||user?.role!=='admin')return;if(!confirm('¿Eliminar definitivamente «'+c.name+'» ('+c.season+')? Se borrarán sus clubes, jugadores, partidos, calendario y estadísticas. Esta acción no se puede deshacer.'))return;try{await api('/competitions/'+c.id,{method:'DELETE'});if(comp&&String(comp.id)===String(c.id)){comp=null;$('#work').hidden=true;}await loadComps();msg('Competición '+c.name+' eliminada.');}catch(x){msg(x.message)}});}catch(e){msg(e.message)}}
-$('#switchCompetition').onclick=()=>{comp=null;$('#work').hidden=true;$('#views').hidden=true;$('#mobileViews').hidden=true;$('#app .layout').classList.remove('in-work');$('#sectionLabel').textContent='CENTRO DE OPERACIONES';};
-$('#changeKey').onclick=async()=>{if(!comp||user?.role!=='admin')return; if(!confirm('¿Renovar la clave de acceso de '+comp.name+'? La clave anterior dejará de funcionar.'))return;try{const d=await api('/competitions/'+comp.id+'/access-key',{method:'PUT'});$('#key').hidden=false;$('#key').textContent='Nueva clave de acceso para '+comp.name+': '+d.accessKey+' · Comparte esta clave solo con los participantes autorizados. La anterior ya no funciona.';msg('Clave renovada correctamente.');}catch(x){msg(x.message)}};
-$('#create').onsubmit=async e=>{e.preventDefault();try{const d=await api('/competitions',{method:'POST',body:Object.fromEntries(new FormData(e.target))});$('#key').hidden=false;$('#key').textContent='Clave de acceso — entrégala solo a los participantes: '+d.accessKey+' · ID '+d.competition.id;await loadComps();await openComp(d.competition);msg('Competición creada.');}catch(x){msg(x.message)}};
-async function openComp(c){comp=c;$('#changeKey').hidden=user?.role!=='admin';$('#work').hidden=false;$('#views').hidden=false;$('#mobileViews').hidden=false;$('#app .layout').classList.add('in-work');$('#compName').textContent=c.name;$('#season').textContent=c.season;await loadClubs();await loadPlayers();loadCompetitionDetails();loadSettings();showView('home');$('#homeSummary').innerHTML='<p><b>'+esc(c.name)+'</b> · '+esc(c.season)+' · '+esc(formatNames[c.format]||c.format)+'</p>'+copyButton('homeCopy','resumen','');$('#homeSummary [data-copy]').onclick=()=>copyText('🏆 '+c.name+'\\nTemporada: '+c.season+'\\nFormato: '+(formatNames[c.format]||c.format),'Resumen');$('#work').scrollIntoView({behavior:'smooth'});}
-async function loadClubs(){const d=await api('/competitions/'+comp.id+'/clubs');clubs=d.clubs;$('#clubList').innerHTML='<h3>Clubes registrados</h3>'+copyButton('clubCopy','clubes','')+(clubs.length?clubs.map(c=>'<div class="club"><b>'+esc(c.name)+'</b> · fuerza '+c.strength+'</div>').join(''):'<p class="empty">Añade los clubes de la competición.</p>');$('#clubList [data-copy]').onclick=()=>copyText('🏟️ CLUBES · '+comp.name+'\\n'+clubs.map((c,i)=>(i+1)+'. '+c.name+' — Fuerza '+c.strength).join('\\n'),'Lista de clubes');const opts='<option value="">Seleccionar</option>'+clubs.map(c=>'<option value="'+c.id+'">'+esc(c.name)+' ('+c.strength+')</option>').join('');document.querySelectorAll('#simForm select').forEach(s=>s.innerHTML=opts);fillClubSelects();}
-$('#clubForm').onsubmit=async e=>{e.preventDefault();try{await api('/competitions/'+comp.id+'/clubs',{method:'POST',body:Object.fromEntries(new FormData(e.target))});e.target.reset();e.target.strength.value=65;await loadClubs();}catch(x){msg(x.message)}};
-const viewLabels={home:'CENTRO DE OPERACIONES',clubs:'CLUBES',players:'JUGADORES',squads:'PLANTILLAS',lineups:'ALINEACIONES',competitions:'COMPETICIONES',calendar:'CALENDARIO',play:'CENTRO DE PARTIDOS',standings:'CLASIFICACIÓN',discipline:'LESIONES Y SANCIONES',stats:'ESTADÍSTICAS',awards:'PREMIOS',stadiums:'ESTADIOS',history:'HISTORIAL',settings:'CONFIGURACIÓN',audit:'AUDITORÍA SHA-256'};
-function showView(v){currentView=v;document.querySelectorAll('[data-view]').forEach(x=>x.classList.toggle('active',x.dataset.view===v));$('#sectionLabel').textContent=viewLabels[v]||'G.O.A.T. · CENTRO DE OPERACIONES';document.querySelectorAll('#work .moduleView,#work>#clubs,#work>#play,#work>#standings,#work>#stats,#work>#history,#work>#audit').forEach(x=>x.hidden=x.id!==v);if(v==='history')loadHistory();if(v==='standings')loadStandings();if(v==='stats')loadStats();if(v==='audit')loadAudit();if(v==='clubs')loadClubs();if(v==='players')loadPlayers();if(v==='squads'){loadPlayers().then(loadSquad);}if(v==='lineups')loadPlayers();if(v==='calendar')loadCalendar();if(v==='discipline')loadDiscipline();if(v==='stadiums')loadStadiums();if(v==='awards')loadAwards();if(v==='competitions')loadCompetitionDetails();if(v==='settings')loadSettings();}
-document.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>showView(b.dataset.view));
-$('#simForm').onsubmit=async e=>{
- e.preventDefault();
- try{
-  const d=await api('/competitions/'+comp.id+'/simulate',{method:'POST',body:Object.fromEntries(new FormData(e.target))}),m=d.simulation;
-  const eventLines=(m.events||[]).map(x=>x.minute+"' · "+(x.type==='goal'?'⚽ '+x.player+(x.assist?' (Asist. '+x.assist+')':''):x.type==='yellow_card'?'🟨 '+x.player:'🟥 '+x.player)+' · '+x.club);
-  const eventText=eventLines.join('\n')||'Sin eventos individuales registrados.';
-  const matchText='@everyone\n# ⚽ '+comp.name+' · RESULTADO FINAL\n'+m.home.club+' '+m.home.goals+' — '+m.away.goals+' '+m.away.club+'\n'+eventText+'\nPosesión: '+(m.stats?.possession?.home??'—')+'% — '+(m.stats?.possession?.away??'—')+'%\nTiros: '+(m.stats?.shots?.home??'—')+' — '+(m.stats?.shots?.away??'—')+'\nTemporada: '+comp.season+'\nSHA-256: '+m.sha256;
-  $('#result').hidden=false;
-  $('#result').innerHTML='<div class="tag">RESULTADO FINAL</div><div>'+esc(m.home.club)+' <span class="score">'+m.home.goals+' — '+m.away.goals+'</span> '+esc(m.away.club)+'</div><p>Posesión: '+(m.stats?.possession?.home??'—')+'% — '+(m.stats?.possession?.away??'—')+'% · Tiros: '+(m.stats?.shots?.home??'—')+' — '+(m.stats?.shots?.away??'—')+'</p><pre>'+esc(eventText)+'</pre><p class="hash">SHA-256: '+m.sha256+'</p><button class="hashbtn" id="copy">Copiar huella</button><button class="hashbtn" id="verify">Verificar</button><p id="verifyText"></p><button class="hashbtn" id="copyActa">📋 Copiar acta para Discord</button>';
-  $('#copyActa').onclick=()=>copyText(matchText,'Acta del partido');
-  $('#copy').onclick=()=>copyText(m.sha256,'Huella SHA-256');
-  $('#verify').onclick=async()=>{const v=await api('/simulations/'+m.id+'/verify');$('#verifyText').textContent=v.valid?'✓ Huella válida':'⚠ Huella no coincide';};
- }catch(x){msg(x.message)}
+const $ = (s) => document.querySelector(s);
+const generated = [];
+let currentImage = null;
+let uploadedImage = null;
+let toastTimer;
+
+function toast(message) {
+  const node = $('#toast');
+  node.textContent = message;
+  node.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => node.classList.remove('show'), 3000);
+}
+
+function setTab(tab) {
+  document.querySelectorAll('.nav-item').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
+  document.querySelectorAll('.tab-panel').forEach(p => { p.hidden = p.id !== 'tab-' + tab; p.classList.toggle('active', p.id === 'tab-' + tab); });
+  $('#pageTitle').textContent = ({ai:'Generador de imágenes',editor:'Editor de cartas',gallery:'Mis creaciones'})[tab];
+  if (tab === 'editor') drawCard();
+  if (tab === 'gallery') renderGallery();
+}
+document.querySelectorAll('.nav-item').forEach(b => b.addEventListener('click', () => setTab(b.dataset.tab)));
+
+async function checkStatus() {
+  try {
+    const r = await fetch('/api/status');
+    const d = await r.json();
+    $('#connectionText').textContent = d.ready ? 'Motor IA conectado' : 'IA pendiente de configurar';
+    $('.status-dot').style.background = d.ready ? '#c6ff4d' : '#ffb45e';
+  } catch {
+    $('#connectionText').textContent = 'Servidor no disponible';
+    $('.status-dot').style.background = '#ff7788';
+  }
+}
+checkStatus();
+
+$('#prompt').addEventListener('input', () => $('#charCount').textContent = $('#prompt').value.length + ' / 5000');
+$('#stylePreset').addEventListener('change', () => {
+  const preset = $('#stylePreset').value;
+  if (preset) $('#prompt').value = ($('#prompt').value.trim() ? $('#prompt').value.trim() + '. ' : '') + preset;
+  $('#charCount').textContent = $('#prompt').value.length + ' / 5000';
+});
+document.querySelectorAll('[data-prompt]').forEach(b => b.addEventListener('click', () => {
+  $('#prompt').value = ($('#prompt').value.trim() ? $('#prompt').value.trim() + ', ' : '') + b.dataset.prompt;
+  $('#charCount').textContent = $('#prompt').value.length + ' / 5000';
+  $('#prompt').focus();
+}));
+
+$('#generateBtn').addEventListener('click', generateImage);
+async function generateImage() {
+  const prompt = $('#prompt').value.trim();
+  if (prompt.length < 8) return toast('Describe un poco más la imagen que quieres crear.');
+  const btn = $('#generateBtn');
+  btn.disabled = true;
+  btn.innerHTML = '<span>✦</span> Generando...';
+  $('#previewEmpty').hidden = true;
+  $('#previewResult').hidden = true;
+  $('#generationError').hidden = true;
+  $('#loadingState').hidden = false;
+  try {
+    const response = await fetch('/api/generate', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ prompt, size: $('#imageSize').value })
+    });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || 'No se pudo generar la imagen.');
+    currentImage = data.image;
+    $('#generatedImage').src = currentImage;
+    $('#loadingState').hidden = true;
+    $('#previewResult').hidden = false;
+    generated.unshift({ image: currentImage, prompt, date: new Date().toLocaleString('es') });
+    renderGallery();
+    toast('¡Diseño creado correctamente!');
+  } catch (error) {
+    $('#loadingState').hidden = true;
+    $('#previewEmpty').hidden = false;
+    $('#generationError').textContent = error.message;
+    $('#generationError').hidden = false;
+    toast(error.message);
+  } finally {
+    btn.disabled = false;
+    btn.innerHTML = '<span>✦</span> Generar imagen';
+  }
+}
+
+function downloadData(data, name) {
+  const a = document.createElement('a');
+  a.href = data;
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+}
+$('#downloadGenerated').addEventListener('click', () => {
+  if (currentImage) downloadData(currentImage, 'football-art-ai-' + Date.now() + '.png');
+});
+$('#sendToEditor').addEventListener('click', () => {
+  if (!currentImage) return;
+  loadImageIntoEditor(currentImage);
+  setTab('editor');
+  toast('Imagen enviada al editor.');
+});
+
+function loadImageIntoEditor(source) {
+  const img = new Image();
+  img.onload = () => { uploadedImage = img; drawCard(); };
+  img.src = source;
+}
+
+$('#uploadImage').addEventListener('change', e => {
+  const file = e.target.files?.[0];
+  if (!file) return;
+  if (!file.type.startsWith('image/')) return toast('Selecciona un archivo de imagen válido.');
+  if (file.size > 12 * 1024 * 1024) return toast('La imagen debe pesar menos de 12 MB.');
+  const reader = new FileReader();
+  reader.onload = () => loadImageIntoEditor(reader.result);
+  reader.readAsDataURL(file);
+});
+
+const cardFields = ['cardName','cardRating','cardPosition','cardClub','cardTheme','statPace','statShot','statPass','statDribble','statDef','statPhys'];
+cardFields.forEach(id => $('#' + id).addEventListener('input', drawCard));
+const themes = {
+  gold:['#4b3616','#f3d78b','#fff3c6'],
+  blue:['#102c54','#75d4ff','#e1f8ff'],
+  red:['#521b2c','#ff7894','#ffe0e6'],
+  dark:['#10131c','#b6c3d6','#f7f8fa'],
+  green:['#123d35','#8ff2bd','#e1ffef']
 };
-async function loadStandings(){const d=await api('/competitions/'+comp.id+'/standings');$('#standings').innerHTML='<h3>Clasificación general</h3>'+copyButton('standCopy','clasificación','')+(d.standings.length?'<div class="tablewrap"><table><thead><tr><th>#</th><th>Club</th><th>PJ</th><th>G</th><th>E</th><th>P</th><th>GF</th><th>GC</th><th>DG</th><th>PTS</th></tr></thead><tbody>'+d.standings.map((x,i)=>'<tr><td>'+(i+1)+'</td><td><b>'+esc(x.name)+'</b></td><td>'+x.pj+'</td><td>'+x.wins+'</td><td>'+x.draws+'</td><td>'+x.losses+'</td><td>'+x.gf+'</td><td>'+x.gc+'</td><td>'+x.gd+'</td><td><b>'+x.points+'</b></td></tr>').join('')+'</tbody></table></div>' :'<p class="empty">Añade clubes y registra partidos para crear la clasificación.</p>');$('#standings [data-copy]').onclick=()=>copyText('🏆 '+comp.name+' · CLASIFICACIÓN\\n'+['# | Club | PJ | G | E | P | GF | GC | DG | PTS',...d.standings.map((x,i)=>(i+1)+' | '+x.name+' | '+x.pj+' | '+x.wins+' | '+x.draws+' | '+x.losses+' | '+x.gf+' | '+x.gc+' | '+x.gd+' | '+x.points)].join('\\n'),'Clasificación');}
-async function loadStats(){const x=(await api('/competitions/'+comp.id+'/stats')).stats;const p=(await api('/competitions/'+comp.id+'/players')).players;const gs=[...p].sort((a,b)=>b.goals-a.goals).slice(0,5),as=[...p].sort((a,b)=>b.assists-a.assists).slice(0,5);const exportText='📊 ESTADÍSTICAS · '+comp.name+'\\nPartidos: '+x.matches+'\\nGoles de equipo: '+x.goals+'\\nMedia de goles: '+x.goals_per_match+'\\nMáximo en un partido: '+x.most_goals+'\\n⚽ GOLEADORES\\n'+(gs.filter(z=>z.goals>0).map((z,i)=>(i+1)+'. '+z.name+' — '+z.goals).join('\\n')||'Sin datos')+'\\n🅰️ ASISTENCIAS\\n'+(as.filter(z=>z.assists>0).map((z,i)=>(i+1)+'. '+z.name+' — '+z.assists).join('\\n')||'Sin datos');$('#stats').innerHTML='<h3>Estadísticas de competición</h3>'+copyButton('statsCopy','estadísticas','')+'<div class="layout"><div class="club"><small>PARTIDOS JUGADOS</small><h2>'+x.matches+'</h2></div><div class="club"><small>GOLES TOTALES</small><h2>'+x.goals+'</h2></div><div class="club"><small>MEDIA DE GOLES / PARTIDO</small><h2>'+x.goals_per_match+'</h2></div><div class="club"><small>GOLES EN UN PARTIDO</small><h2>'+x.most_goals+'</h2></div></div><h4>Top goleadores</h4>'+(gs.filter(z=>z.goals>0).map((z,i)=>'<div class="club">'+(i+1)+'. '+esc(z.name)+' · '+z.goals+' goles</div>').join('')||'<p class="empty">Sin goles individuales registrados.</p>')+'<h4>Top asistencias</h4>'+(as.filter(z=>z.assists>0).map((z,i)=>'<div class="club">'+(i+1)+'. '+esc(z.name)+' · '+z.assists+' asistencias</div>').join('')||'<p class="empty">Sin asistencias individuales registradas.</p>');$('#stats [data-copy]').onclick=()=>copyText(exportText,'Estadísticas');}
-async function loadAudit(){const d=await api('/competitions/'+comp.id+'/audit');$('#audit').innerHTML='<h3>Registro de integridad</h3>'+copyButton('auditCopy','registro SHA-256','')+'<p class="muted">'+d.total+' resultados registrados.</p>'+(d.records.length?d.records.map(x=>'<div class="historyItem"><b>Simulación #'+x.id+'</b><p class="hash">'+x.sha256+'</p><button class="hashbtn" data-audit="'+x.id+'">Verificar SHA-256</button><span id="audit'+x.id+'"></span></div>').join('') :'<p class="empty">Todavía no hay resultados auditables.</p>');$('#audit [data-copy]').onclick=()=>copyText('🔐 AUDITORÍA SHA-256 · '+comp.name+'\\n'+d.records.map(x=>'Simulación #'+x.id+' · '+x.sha256).join('\\n'),'Registro SHA-256');document.querySelectorAll('[data-audit]').forEach(b=>b.onclick=async()=>{const v=await api('/simulations/'+b.dataset.audit+'/verify');$('#audit'+b.dataset.audit).textContent=v.valid?' ✓ Integridad confirmada':' ⚠ La huella no coincide';});}
-async function loadHistory(){const d=await api('/competitions/'+comp.id+'/simulations');$('#history').innerHTML=copyButton('historyCopy','historial','')+(d.simulations.length?d.simulations.map(s=>'<div class="historyItem"><b>'+esc(s.home_name)+' '+s.home_goals+' — '+s.away_goals+' '+esc(s.away_name)+'</b><p class="hash">'+s.sha256+'</p><button class="hashbtn" data-id="'+s.id+'">Verificar</button><span id="verify'+s.id+'"></span></div>').join('') :'<p class="empty">No hay partidos todavía.</p>');$('#history [data-copy]').onclick=()=>copyText('📜 HISTORIAL · '+comp.name+'\\n'+d.simulations.map(s=>s.home_name+' '+s.home_goals+' - '+s.away_goals+' '+s.away_name).join('\\n'),'Historial');document.querySelectorAll('#history [data-id]').forEach(b=>b.onclick=async()=>{const v=await api('/simulations/'+b.dataset.id+'/verify');$('#verify'+b.dataset.id).textContent=v.valid?' ✓ Válida':' ⚠ No coincide';});}
-
-
-async function loadCalendar(){
- const d=await api('/competitions/'+comp.id+'/calendar'),rounds={};
- for(const x of d.fixtures)(rounds[x.round_no]??=[]).push(x);
- const list=Object.entries(rounds).map(([round,matches])=>'<section class="historyItem"><h4>JORNADA '+round+'</h4>'+matches.map(m=>'<div class="club"><b>'+esc(m.home_name)+' '+(m.played_simulation_id?m.home_goals+' — '+m.away_goals:'vs')+' '+esc(m.away_name)+'</b><p>'+(m.played_simulation_id?'Finalizado':'Pendiente')+'</p>'+(m.played_simulation_id?'':'<button class="hashbtn" data-fixture="'+m.id+'">⚽ Simular este partido</button>')+'</div>').join('')+'</section>').join('');
- $('#calendarList').innerHTML=copyButton('calendarCopy','calendario','')+(list||'<p class="empty">Todavía no hay calendario generado.</p>');
- $('#calendarList [data-copy]').onclick=()=>copyText('📅 CALENDARIO · '+comp.name+'\n'+Object.entries(rounds).map(([r,ms])=>'JORNADA '+r+'\n'+ms.map(m=>m.home_name+' vs '+m.away_name+(m.played_simulation_id?' · '+m.home_goals+'-'+m.away_goals:'')).join('\n')).join('\n\n'),'Calendario');
- document.querySelectorAll('[data-fixture]').forEach(b=>b.onclick=async()=>{if(!confirm('¿Simular este encuentro?'))return;try{const d=await api('/competitions/'+comp.id+'/calendar/'+b.dataset.fixture+'/simulate',{method:'POST'});await loadCalendar();await loadStandings();await loadStats();msg('Partido simulado. Huella SHA-256: '+d.simulation.sha256);}catch(e){msg(e.message)}});
+function drawCard() {
+  const canvas = $('#cardCanvas');
+  if (!canvas) return;
+  const ctx = canvas.getContext('2d');
+  const w = canvas.width, h = canvas.height;
+  const theme = themes[$('#cardTheme')?.value || 'gold'];
+  const bg = ctx.createLinearGradient(0,0,w,h);
+  bg.addColorStop(0,theme[0]); bg.addColorStop(.55,'#101827'); bg.addColorStop(1,'#050912');
+  ctx.fillStyle = bg; ctx.fillRect(0,0,w,h);
+  ctx.strokeStyle = theme[1]; ctx.lineWidth = 9; ctx.strokeRect(22,22,w-44,h-44);
+  ctx.strokeStyle = theme[1] + '66'; ctx.lineWidth = 2; ctx.strokeRect(42,42,w-84,h-84);
+  ctx.fillStyle = theme[1] + '20'; ctx.beginPath(); ctx.arc(450,460,310,0,Math.PI*2); ctx.fill();
+  ctx.save();
+  ctx.beginPath(); ctx.rect(55,125,790,700); ctx.clip();
+  if (uploadedImage) {
+    const ratio = Math.max(790/uploadedImage.width,700/uploadedImage.height);
+    const iw=uploadedImage.width*ratio, ih=uploadedImage.height*ratio;
+    ctx.drawImage(uploadedImage,(w-iw)/2,125+(700-ih)/2,iw,ih);
+  } else {
+    ctx.fillStyle = '#26364a'; ctx.beginPath(); ctx.arc(450,400,190,0,Math.PI*2); ctx.fill();
+    ctx.fillStyle = '#a9b9ca'; ctx.font = 'bold 190px sans-serif'; ctx.textAlign='center'; ctx.fillText('⚽',450,470);
+    ctx.fillStyle = '#d6e0ed'; ctx.font = 'bold 35px sans-serif'; ctx.fillText('SUBE TU IMAGEN',450,680);
+  }
+  const shade=ctx.createLinearGradient(0,570,0,840);shade.addColorStop(0,'#080d1800');shade.addColorStop(1,'#080d18ee');ctx.fillStyle=shade;ctx.fillRect(55,125,790,700);
+  ctx.restore();
+  ctx.textAlign='left';ctx.fillStyle=theme[2];ctx.font='900 110px "Space Grotesk",sans-serif';ctx.fillText(String($('#cardRating').value||95).slice(0,2),75,125);
+  ctx.font='bold 34px sans-serif';ctx.fillText(String($('#cardPosition').value||'DC').toUpperCase().slice(0,5),82,172);
+  ctx.textAlign='right';ctx.font='bold 24px sans-serif';ctx.fillText(String($('#cardClub').value||'FOOTBALL CLUB').toUpperCase().slice(0,25),820,880);
+  ctx.textAlign='center';ctx.fillStyle='#fff';ctx.font='900 61px "Space Grotesk",sans-serif';ctx.fillText(String($('#cardName').value||'YOUR PLAYER').toUpperCase().slice(0,22),450,950);
+  ctx.fillStyle=theme[1];ctx.fillRect(170,980,560,3);
+  const stats=[['RIT',$('#statPace').value],['TIR',$('#statShot').value],['PAS',$('#statPass').value],['REG',$('#statDribble').value],['DEF',$('#statDef').value],['FIS',$('#statPhys').value]];
+  ctx.textAlign='center';stats.forEach((s,i)=>{const x=210+(i%3)*240,y=1045+Math.floor(i/3)*75;ctx.fillStyle=theme[2];ctx.font='bold 36px sans-serif';ctx.fillText(String(s[1]||0),x,y);ctx.fillStyle='#c2ccda';ctx.font='bold 17px sans-serif';ctx.fillText(s[0],x,y+25);});
+  ctx.fillStyle=theme[1];ctx.font='bold 18px sans-serif';ctx.fillText('FOOTBALL ART AI  •  CUSTOM EDITION',450,1155);
 }
-$('#generateCalendar').onclick=async()=>{if(!confirm('Generar el calendario de esta competición. Esta acción no se puede repetir.'))return;try{const d=await api('/competitions/'+comp.id+'/calendar/generate',{method:'POST',body:{}});await loadCalendar();msg('Calendario creado: '+d.rounds+' jornadas y '+d.matches+' partidos.');}catch(e){msg(e.message)}};
-
-let playersCache=[];
-function fillClubSelects(){
- const opts='<option value="">Seleccionar club</option>'+clubs.map(c=>'<option value="'+c.id+'">'+esc(c.name)+'</option>').join('');
- ['playerClub','squadClub','lineupClub','stadiumClub'].forEach(id=>{const el=$('#'+id);if(el)el.innerHTML=opts;});
+$('#downloadCard').addEventListener('click', () => {
+  const canvas=$('#cardCanvas');
+  downloadData(canvas.toDataURL('image/png'),'football-art-ai-card.png');
+  toast('Carta exportada en PNG.');
+});
+function renderGallery() {
+  const grid=$('#galleryGrid');
+  if (!generated.length) { grid.innerHTML='<div class="gallery-empty">Todavía no has creado imágenes en esta sesión.</div>'; return; }
+  grid.innerHTML=generated.map((item,i)=>'<article class="gallery-card"><img src="'+item.image+'" alt="Diseño generado"><small>'+item.date+'</small><button class="outline-btn" data-gallery-download="'+i+'">↓ Descargar PNG</button><button class="outline-btn" data-gallery-edit="'+i+'">Abrir en editor</button></article>').join('');
+  grid.querySelectorAll('[data-gallery-download]').forEach(b=>b.addEventListener('click',()=>downloadData(generated[Number(b.dataset.galleryDownload)].image,'football-art-ai-'+Date.now()+'.png')));
+  grid.querySelectorAll('[data-gallery-edit]').forEach(b=>b.addEventListener('click',()=>{loadImageIntoEditor(generated[Number(b.dataset.galleryEdit)].image);setTab('editor');}));
 }
-async function loadPlayers(){
- const d=await api('/competitions/'+comp.id+'/players');playersCache=d.players;fillClubSelects();
- const rows=playersCache.map(p=>'<div class="club"><b>'+esc(p.name)+'</b> · '+esc(p.position)+' · '+p.overall+' OVR · #'+(p.number||'—')+' · '+esc(p.club_name)+'</div>').join('');
- $('#playerList').innerHTML=copyButton('playersCopy','jugadores','')+(rows||'<p class="empty">Todavía no hay jugadores registrados.</p>');
- $('#players [data-copy]').onclick=()=>copyText('👤 JUGADORES · '+comp.name+'\n'+(playersCache.map(p=>p.name+' | '+p.position+' | '+p.overall+' OVR | #'+(p.number||'—')+' | '+p.club_name).join('\n')||'Sin jugadores registrados'),'Lista de jugadores');
- const popts='<option value="">Seleccionar jugador</option>'+playersCache.map(p=>'<option value="'+p.id+'">'+esc(p.name)+' · '+esc(p.club_name)+'</option>').join('');
- $('#disciplinePlayer').innerHTML=popts;
-}
-$('#playerForm').onsubmit=async e=>{e.preventDefault();try{const b=Object.fromEntries(new FormData(e.target));await api('/competitions/'+comp.id+'/players',{method:'POST',body:b});e.target.reset();e.target.overall.value=60;await loadPlayers();msg('Jugador registrado.');}catch(x){msg(x.message)}};
-async function loadSquad(){const id=$('#squadClub').value;const list=playersCache.filter(p=>String(p.club_id)===String(id));$('#squadList').innerHTML=copyButton('squadCopy','plantilla','')+(list.length?list.map(p=>'<div class="club"><b>#'+(p.number||'—')+' '+esc(p.name)+'</b> · '+esc(p.position)+' · '+p.overall+' OVR</div>').join(''):'<p class="empty">Selecciona un club con jugadores registrados.</p>');$('#squads [data-copy]').onclick=()=>copyText('📋 PLANTILLA · '+(clubs.find(c=>String(c.id)===String(id))?.name||'Club')+'\n'+list.map(p=>'#'+(p.number||'—')+' '+p.name+' · '+p.position+' · '+p.overall+' OVR').join('\n'),'Plantilla');}
-$('#squadClub').onchange=loadSquad;
-$('#lineupClub').onchange=async()=>{const id=$('#lineupClub').value;if(!id)return;try{const d=await api('/competitions/'+comp.id+'/lineups/'+id);const l=d.lineup;$('#lineupForm').elements.formation.value=l?.formation||'4-3-3';$('#lineupForm').elements.starters.value=(l?.starters||[]).join('\n');$('#lineupForm').elements.substitutes.value=(l?.substitutes||[]).join('\n');$('#lineupStatus').innerHTML=(l?'Alineación guardada.':'No hay alineación guardada.')+' <button type="button" class="hashbtn" id="copyLineup">📋 Copiar alineación</button>';$('#copyLineup').onclick=()=>copyText('📋 ALINEACIÓN · '+(clubs.find(c=>String(c.id)===String(id))?.name||'Club')+' · '+(l?.formation||'4-3-3')+'\\nTITULARES\\n'+(l?.starters||[]).join('\\n')+'\\nSUPLENTES\\n'+(l?.substitutes||[]).join('\\n'),'Alineación');}catch(x){msg(x.message)}};
-$('#lineupForm').onsubmit=async e=>{e.preventDefault();const clubId=$('#lineupClub').value;if(!clubId)return msg('Selecciona un club.');const f=new FormData(e.target);try{const starters=String(f.get('starters')).split(/\r?\n/).map(x=>x.trim()).filter(Boolean),substitutes=String(f.get('substitutes')).split(/\r?\n/).map(x=>x.trim()).filter(Boolean);await api('/competitions/'+comp.id+'/lineups/'+clubId,{method:'PUT',body:{formation:f.get('formation'),starters,substitutes}});$('#lineupStatus').innerHTML='Alineación guardada correctamente. <button type="button" class="hashbtn" id="copyLineup">📋 Copiar alineación</button>';$('#copyLineup').onclick=()=>copyText('📋 ALINEACIÓN · '+(clubs.find(c=>String(c.id)===String(clubId))?.name||'Club')+' · '+f.get('formation')+'\\nTITULARES\\n'+starters.join('\\n')+'\\nSUPLENTES\\n'+substitutes.join('\\n'),'Alineación');msg('Alineación guardada.');}catch(x){msg(x.message)}};
-async function loadDiscipline(){const d=await api('/competitions/'+comp.id+'/discipline');$('#disciplineList').innerHTML=copyButton('disciplineCopy','incidencias','')+(d.records.length?d.records.map(x=>'<div class="club"><b>'+(x.kind==='injury'?'🩹 Lesión':'🟥 Sanción')+' · '+esc(x.player_name)+'</b> · '+esc(x.club_name)+'<p>'+esc(x.detail)+' · '+x.matches_remaining+' partidos restantes</p></div>').join(''):'<p class="empty">No hay lesiones ni sanciones registradas.</p>');$('#disciplineList [data-copy]').onclick=()=>copyText('🩹 LESIONES Y SANCIONES · '+comp.name+'\n'+d.records.map(x=>(x.kind==='injury'?'Lesión':'Sanción')+' | '+x.player_name+' ('+x.club_name+') | '+x.detail+' | '+x.matches_remaining+' partidos').join('\n'),'Lesiones y sanciones');}
-$('#disciplineForm').onsubmit=async e=>{e.preventDefault();try{await api('/competitions/'+comp.id+'/discipline',{method:'POST',body:Object.fromEntries(new FormData(e.target))});e.target.reset();e.target.matchesRemaining.value=1;await loadDiscipline();msg('Incidencia registrada.');}catch(x){msg(x.message)}};
-async function loadStadiums(){const d=await api('/competitions/'+comp.id+'/stadiums');$('#stadiumList').innerHTML=copyButton('stadiumsCopy','estadios','')+(d.stadiums.length?d.stadiums.map(x=>'<div class="club"><b>'+esc(x.name)+'</b> · '+Number(x.capacity).toLocaleString('es-DO')+' espectadores · '+esc(x.city||'Ciudad no indicada')+' · '+esc(x.club_name||'Sin club asignado')+'</div>').join(''):'<p class="empty">No hay estadios registrados.</p>');$('#stadiumList [data-copy]').onclick=()=>copyText('🏟️ ESTADIOS · '+comp.name+'\n'+d.stadiums.map(x=>x.name+' | '+x.capacity+' espectadores | '+(x.city||'')+' | '+(x.club_name||'Sin club')).join('\n'),'Estadios');}
-$('#stadiumForm').onsubmit=async e=>{e.preventDefault();try{await api('/competitions/'+comp.id+'/stadiums',{method:'POST',body:Object.fromEntries(new FormData(e.target))});e.target.reset();e.target.capacity.value=10000;await loadStadiums();msg('Estadio registrado.');}catch(x){msg(x.message)}};
-async function loadAwards(){
- const d=await api('/competitions/'+comp.id+'/players');
- const goals=[...d.players].sort((a,b)=>b.goals-a.goals).filter(x=>x.goals>0).slice(0,10);
- const assists=[...d.players].sort((a,b)=>b.assists-a.assists).filter(x=>x.assists>0).slice(0,10);
- const clean=[...d.players].filter(x=>x.position==='POR'&&x.clean_sheets>0).sort((a,b)=>b.clean_sheets-a.clean_sheets).slice(0,10);
- const section=(title,arr,field,label)=>'<h4>'+title+'</h4>'+(arr.map((p,i)=>'<div class="club">'+(i+1)+'. '+esc(p.name)+' · '+esc(p.club_name)+' · '+p[field]+' '+label+'</div>').join('')||'<p class="empty">Sin datos individuales todavía.</p>');
- const txt='🏆 PREMIOS · '+comp.name+'\n⚽ GOLEADORES\n'+(goals.map((p,i)=>(i+1)+'. '+p.name+' ('+p.club_name+') — '+p.goals).join('\n')||'Sin datos')+'\n🅰️ ASISTENCIAS\n'+(assists.map((p,i)=>(i+1)+'. '+p.name+' ('+p.club_name+') — '+p.assists).join('\n')||'Sin datos')+'\n🧤 PORTERÍAS A CERO\n'+(clean.map((p,i)=>(i+1)+'. '+p.name+' ('+p.club_name+') — '+p.clean_sheets).join('\n')||'Sin datos');
- $('#awardLeaders').innerHTML=section('Top goleadores',goals,'goals','goles')+section('Top asistencias',assists,'assists','asistencias')+section('Porterías a cero',clean,'clean_sheets','porterías a cero')+'<button class="hashbtn" id="copyAwards">📋 Copiar premios para Discord</button>';
- $('#copyAwards').onclick=()=>copyText(txt,'Premios y líderes');
-}
-function loadCompetitionDetails(){const txt='🏆 '+comp.name+'\nTemporada: '+comp.season+'\nFormato: '+(formatNames[comp.format]||comp.format)+'\nClubes: '+clubs.length;$('#competitionDetails').innerHTML='<p><b>'+esc(comp.name)+'</b></p><p>Temporada: '+esc(comp.season)+'</p><p>Formato: '+esc(formatNames[comp.format]||comp.format)+'</p><p>Clubes inscritos: '+clubs.length+'</p><button class="hashbtn" id="copyCompDetails">📋 Copiar ficha para Discord</button>';$('#copyCompDetails').onclick=()=>copyText(txt,'Ficha de competición');}
-function loadSettings(){const txt='⚙️ CONFIGURACIÓN · '+comp.name+'\nTemporada: '+comp.season+'\nFormato: '+(formatNames[comp.format]||comp.format)+'\nIntegridad: SHA-256';$('#settingsDetails').innerHTML='<p>Temporada: <b>'+esc(comp.season)+'</b></p><p>Formato: <b>'+esc(formatNames[comp.format]||comp.format)+'</b></p><p>Integridad de resultados: <b>SHA-256</b></p><button class="hashbtn" id="copySettings">📋 Copiar configuración</button>';$('#copySettings').onclick=()=>copyText(txt,'Configuración');}
-
-api('/me').then(d=>{user=d.user;if(user?.role!=='admin')user=null;render();}).catch(()=>render());
+drawCard();

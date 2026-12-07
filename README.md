@@ -1,40 +1,28 @@
-# FOOTBALL ART AI
+# WINNER — Tournament Manager
 
-Estudio creativo para generar diseños futbolísticos con IA y crear cartas personalizadas.
+Plataforma web para crear y gestionar competiciones deportivas, clubes, jugadores, calendarios, resultados y clasificaciones.
 
-## Funciones
-- Generación de imágenes a partir de descripciones con OpenAI Images API.
-- Formatos vertical, cuadrado y horizontal.
-- Editor de cartas en el navegador: imagen, nombre, media, posición, club, tema y estadísticas.
-- Exportación de cartas e imágenes en PNG.
-- Galería de las imágenes generadas durante la sesión.
-- Sin cuentas, contraseñas, PostgreSQL ni base de datos.
-- Diseño adaptable a móvil y escritorio.
+## Funciones incluidas
+- Registro de clubes, países y estadios.
+- Registro de jugadores por club, posición y media.
+- Creación de competiciones de liga a una vuelta o ida y vuelta.
+- Generación automática del calendario.
+- Simulación de partidos o registro manual de resultados.
+- Clasificación automática con PJ, G, E, P, GF, GC, DG y puntos.
+- Tabla de clasificación lista para copiar y compartir en Discord.
+- Estadísticas de goleadores y resumen de competición.
+- Diseño adaptable a móviles y escritorio.
 
-## Requisitos
-- Node.js 20 o superior.
-- Una clave de API de OpenAI con acceso y facturación configurados.
-- Un hosting que ejecute Node.js (GitHub Pages por sí solo no ejecuta el backend).
+## Publicación en GitHub Pages
+La aplicación es estática y no necesita Node.js, servidor, API keys, registro, base de datos, Render ni Neon.
 
-## Ejecutar localmente
-1. Instala dependencias: `npm install`.
-2. Copia `.env.example` a `.env`.
-3. Añade tu clave en `OPENAI_API_KEY`.
-4. Ejecuta `npm start`.
-5. Abre `http://localhost:3000`.
+1. Abre **Settings → Pages** en este repositorio.
+2. En **Build and deployment**, selecciona **Deploy from a branch**.
+3. Selecciona la rama **main** y la carpeta **/(root)**.
+4. Guarda. GitHub publicará la aplicación en la URL de GitHub Pages del repositorio.
 
-## Despliegue
-Despliega este repositorio en un servicio compatible con Node.js. Configura estas variables en la sección Environment Variables / Secrets del hosting:
+## Datos y privacidad
+WINNER guarda clubes, jugadores, competiciones y resultados en `localStorage` del navegador. Los datos permanecen en el dispositivo y navegador donde se crearon. No se sincronizan automáticamente entre dispositivos. Exporta o registra tus datos por separado si necesitas conservar una copia fuera del dispositivo.
 
-- `OPENAI_API_KEY`: clave secreta de OpenAI.
-- `OPENAI_IMAGE_MODEL`: opcional; por defecto `gpt-image-2.6-flare`.
-- `NODE_ENV=production`.
-- `PORT`: normalmente lo asigna el hosting.
-
-No pongas la clave de API en archivos HTML, JavaScript del navegador, repositorios públicos ni capturas. El navegador llama a `/api/generate`; el servidor conserva la clave y se comunica con OpenAI.
-
-## Costes y límites
-Las generaciones de imágenes mediante la API pueden tener coste según el modelo y la configuración de la cuenta. La app limita las solicitudes por dirección IP para evitar envíos repetidos. Revisa el uso y los límites de tu cuenta de API.
-
-## Privacidad
-Las imágenes generadas y el historial de esta primera versión se mantienen en la sesión del navegador. Descarga las creaciones que quieras conservar.
+## Limitaciones de esta versión
+Esta versión no tiene cuentas compartidas, acceso multiusuario, sincronización en la nube ni permisos por competición, porque funciona sin backend ni base de datos. La simulación de partidos es local y recreativa.

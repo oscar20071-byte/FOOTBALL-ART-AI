@@ -1,115 +1,70 @@
 require('dotenv').config();
-const express=require('express'),session=require('express-session'),PgSession=require('connect-pg-simple')(session),helmet=require('helmet'),bcrypt=require('bcrypt'),crypto=require('crypto'),path=require('path');
-const {Pool}=require('pg');
-const pool=new Pool({connectionString:process.env.DATABASE_URL,ssl:process.env.DATABASE_SSL==='true'?{rejectUnauthorized:false}:undefined});
-const q=(s,p)=>pool.query(s,p);
-const app=express();app.set('trust proxy',1);
-const FORMATS=['playoffs_ascenso','liga_una_vuelta','liga_dos_vueltas','segunda_division','super_copa_europa','eliminacion_directa','doble_partido','grupos_eliminatorias','grupos_cuadrangular','playoffs','liga_playoffs','repechaje','copa_ida_vuelta','triangular','liguilla','mundial','eurocopa','copa_america','nations_league','clasificatorias','amistosos'];
-app.use(helmet({contentSecurityPolicy:false}));app.use(express.json({limit:'100kb'}));
-app.use(session({store:new PgSession({pool,tableName:'session',createTableIfMissing:true}),secret:process.env.SESSION_SECRET||'change-this-secret',resave:false,saveUninitialized:false,cookie:{httpOnly:true,sameSite:'lax',secure:process.env.NODE_ENV==='production',maxAge:604800000}}));
-app.use(express.static(path.join(__dirname,'..','public')));
-const canonical=v=>Array.isArray(v)?'['+v.map(canonical).join(',')+']':v&&typeof v==='object'?'{'+Object.keys(v).sort().map(k=>JSON.stringify(k)+':'+canonical(v[k])).join(',')+'}':JSON.stringify(v);
-const hash=v=>crypto.createHash('sha256').update(canonical(v),'utf8').digest('hex');
-const auth=(req,res,next)=>req.session.user?next():res.status(401).json({error:'Inicia sesión.'});
-const admin=(req,res,next)=>req.session.user?.role==='admin'?next():res.status(403).json({error:'Solo administrador.'});
-async function member(req,res,next){if(req.session.user?.role==='admin')return next();const id=String(req.params.id),saved=req.session.competitionKeys?.[id];if(!saved)return res.status(403).json({error:'Introduce la clave de esta competición para entrar.'});const r=await q('SELECT access_key_hash FROM competitions WHERE id=$1',[id]);if(!r.rowCount||r.rows[0].access_key_hash!==saved){if(req.session.competitionKeys)delete req.session.competitionKeys[id];return res.status(403).json({error:'La clave de esta competición cambió. Vuelve a introducir la nueva clave.'});}next();}
-app.get('/api/me',(req,res)=>res.json({user:req.session.user||null}));
-app.post('/api/register',async(req,res)=>{const u=String(req.body.username||'').trim(),p=String(req.body.password||'');if(!/^[a-zA-Z0-9_]{3,32}$/.test(u)||p.length<10||p.length>72)return res.status(400).json({error:'Usuario de 3-32 caracteres y contraseña de 10-72.'});try{const r=await q('INSERT INTO users(username,password_hash) VALUES($1,$2) RETURNING id,username,role',[u,await bcrypt.hash(p,12)]);req.session.user=r.rows[0];res.status(201).json({user:r.rows[0]});}catch(e){if(e.code==='23505')return res.status(409).json({error:'Usuario ya registrado.'});throw e;}});
-app.post('/api/login',async(req,res)=>{const r=await q('SELECT id,username,role,password_hash FROM users WHERE username=$1',[String(req.body.username||'').trim()]);if(!r.rowCount||!await bcrypt.compare(String(req.body.password||''),r.rows[0].password_hash))return res.status(401).json({error:'Credenciales incorrectas.'});const {password_hash,...u}=r.rows[0];req.session.user=u;res.json({user:u});});
-app.post('/api/change-password',auth,async(req,res)=>{const current=String(req.body.currentPassword||''),next=String(req.body.newPassword||'');if(next.length<10||next.length>72)return res.status(400).json({error:'La nueva contraseña debe tener entre 10 y 72 caracteres.'});const r=await q('SELECT password_hash FROM users WHERE id=$1',[req.session.user.id]);if(!r.rowCount||!await bcrypt.compare(current,r.rows[0].password_hash))return res.status(401).json({error:'La contraseña actual es incorrecta.'});await q('UPDATE users SET password_hash=$1 WHERE id=$2',[await bcrypt.hash(next,12),req.session.user.id]);res.json({ok:true,message:'Contraseña actualizada.'});});
-app.post('/api/logout',(req,res)=>req.session.destroy(()=>res.json({ok:true})));
-app.get('/api/competitions',async(req,res)=>{const r=await q('SELECT id,name,season,format,created_at FROM competitions ORDER BY created_at DESC');res.json({competitions:r.rows});});
-app.post('/api/competitions',auth,admin,async(req,res)=>{const name=String(req.body.name||'').trim(),season=String(req.body.season||'').trim();if(name.length<2||name.length>90||!season)return res.status(400).json({error:'Nombre y temporada requeridos.'});const key=crypto.randomBytes(6).toString('hex').toUpperCase(),kh=crypto.createHash('sha256').update(key).digest('hex');const r=await q('INSERT INTO competitions(name,season,format,access_key_hash,created_by) VALUES($1,$2,$3,$4,$5) RETURNING id,name,season,format',[name,season,FORMATS.includes(req.body.format)?req.body.format:'liga_una_vuelta',kh,req.session.user.id]);await q('INSERT INTO competition_members VALUES($1,$2)',[r.rows[0].id,req.session.user.id]);res.status(201).json({competition:r.rows[0],accessKey:key});});
-app.put('/api/competitions/:id/access-key',auth,admin,async(req,res)=>{const exists=await q('SELECT id FROM competitions WHERE id=$1',[req.params.id]);if(!exists.rowCount)return res.status(404).json({error:'Competición no encontrada.'});const key=crypto.randomBytes(6).toString('hex').toUpperCase(),kh=crypto.createHash('sha256').update(key).digest('hex');await q('UPDATE competitions SET access_key_hash=$1 WHERE id=$2',[kh,req.params.id]);res.json({ok:true,accessKey:key,message:'Clave de acceso renovada.'});});
-app.delete('/api/competitions/:id',auth,admin,async(req,res)=>{const id=Number(req.params.id);if(!Number.isSafeInteger(id)||id<=0)return res.status(400).json({error:'ID de competición inválido.'});const r=await q('DELETE FROM competitions WHERE id=$1 RETURNING id,name,season',[id]);if(!r.rowCount)return res.status(404).json({error:'Competición no encontrada.'});if(req.session.competitionKeys)delete req.session.competitionKeys[String(id)];res.json({ok:true,deleted:r.rows[0],message:'Competición eliminada.'});});
-app.post('/api/competitions/join',async(req,res)=>{const id=Number(req.body.competitionId),key=String(req.body.accessKey||'').trim().toUpperCase(),r=await q('SELECT access_key_hash FROM competitions WHERE id=$1',[id]);if(!r.rowCount||crypto.createHash('sha256').update(key).digest('hex')!==r.rows[0].access_key_hash)return res.status(403).json({error:'Clave incorrecta. Comprueba la clave e inténtalo de nuevo.'});req.session.competitionKeys={...(req.session.competitionKeys||{}),[String(id)]:r.rows[0].access_key_hash};if(req.session.user?.role==='admin')await q('INSERT INTO competition_members VALUES($1,$2) ON CONFLICT DO NOTHING',[id,req.session.user.id]);res.json({ok:true,competitionId:id});});
-app.get('/api/competitions/:id/clubs',member,async(req,res)=>{const r=await q('SELECT id,name,strength FROM clubs WHERE competition_id=$1 ORDER BY name',[req.params.id]);res.json({clubs:r.rows});});
-app.post('/api/competitions/:id/clubs',member,async(req,res)=>{const n=String(req.body.name||'').trim(),s=Math.max(1,Math.min(99,Number(req.body.strength)||65));if(n.length<2||n.length>90)return res.status(400).json({error:'Nombre inválido.'});try{const r=await q('INSERT INTO clubs(competition_id,name,strength) VALUES($1,$2,$3) RETURNING *',[req.params.id,n,s]);res.status(201).json({club:r.rows[0]});}catch(e){if(e.code==='23505')return res.status(409).json({error:'Club duplicado.'});throw e;}});
-async function playMatch(competitionId,homeClubId,awayClubId){
- const r=await q('SELECT id,name,strength FROM clubs WHERE competition_id=$1 AND id=ANY($2::bigint[])',[competitionId,[Number(homeClubId),Number(awayClubId)]]);
- if(r.rowCount!==2)throw Object.assign(new Error('Clubes no válidos.'),{status:400});
- const h=r.rows.find(c=>Number(c.id)===Number(homeClubId)),a=r.rows.find(c=>Number(c.id)===Number(awayClubId));
- const pr=await q('SELECT * FROM players WHERE competition_id=$1 AND club_id=ANY($2::bigint[]) ORDER BY overall DESC',[competitionId,[h.id,a.id]]);
- const hp=pr.rows.filter(p=>Number(p.club_id)===Number(h.id)),ap=pr.rows.filter(p=>Number(p.club_id)===Number(a.id));
- const rate=(team,players)=>players.length?players.reduce((n,p)=>n+Number(p.overall),0)/players.length:Number(team.strength);
- const goalCount=(rating,homeAdv)=>{const lambda=Math.max(.15,Math.min(3.4,.35+(rating-50)/30+(homeAdv?.18:0)));let n=0;for(let i=0;i<8;i++)if(Math.random()<lambda/8)n++;return Math.min(7,n);};
- const hg=goalCount(rate(h,hp),true),ag=goalCount(rate(a,ap),false),events=[];
- const pick=list=>list.length?list[Math.floor(Math.random()*list.length)]:null;
- const makeGoals=(count,team,players)=>{for(let i=0;i<count;i++){const scorer=pick(players.filter(p=>p.position!=='POR'))||pick(players),helper=pick(players.filter(p=>scorer&&p.id!==scorer.id&&p.position!=='POR'));events.push({type:'goal',minute:1+Math.floor(Math.random()*90),club:team.name,player:scorer?.name||'Gol del equipo',playerId:scorer?.id||null,assist:helper?.name||null,assistId:helper?.id||null});}};
- makeGoals(hg,h,hp);makeGoals(ag,a,ap);
- for(let i=0,n=Math.floor(Math.random()*4);i<n;i++){const home=Math.random()<.5,team=home?h:a,p=pick(home?hp:ap);events.push({type:'yellow_card',minute:1+Math.floor(Math.random()*90),club:team.name,player:p?.name||'Jugador no especificado',playerId:p?.id||null});}
- if(Math.random()<.07){const home=Math.random()<.5,team=home?h:a,p=pick(home?hp:ap);events.push({type:'red_card',minute:1+Math.floor(Math.random()*90),club:team.name,player:p?.name||'Jugador no especificado',playerId:p?.id||null});}
- events.sort((x,y)=>x.minute-y.minute);
- const possession=Math.max(25,Math.min(75,Math.round(50+(Number(h.strength)-Number(a.strength))*.45+Math.random()*12-6)));
- const hs=hg+Math.floor(Math.random()*9)+2,as=ag+Math.floor(Math.random()*9)+2;
- const result={engine:'GOAT-2.0',home:{clubId:h.id,club:h.name,goals:hg,strength:h.strength},away:{clubId:a.id,club:a.name,goals:ag,strength:a.strength},outcome:hg>ag?'home_win':hg<ag?'away_win':'draw',stats:{possession:{home:possession,away:100-possession},shots:{home:hs,away:as},shotsOnTarget:{home:Math.min(hs,hg+Math.floor(Math.random()*3)),away:Math.min(as,ag+Math.floor(Math.random()*3))}},events,playedAt:new Date().toISOString()};
- const digest=hash(result),saved=await q('INSERT INTO simulations(competition_id,home_club_id,away_club_id,home_goals,away_goals,result,sha256,created_by) VALUES($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id,created_at',[competitionId,h.id,a.id,hg,ag,result,digest,null]);
- for(const p of pr.rows){const home=Number(p.club_id)===Number(h.id),goals=events.filter(e=>e.type==='goal'&&e.playerId===p.id).length,assists=events.filter(e=>e.type==='goal'&&e.assistId===p.id).length,yellow=events.filter(e=>e.type==='yellow_card'&&e.playerId===p.id).length,red=events.filter(e=>e.type==='red_card'&&e.playerId===p.id).length,clean=p.position==='POR'&&((home&&ag===0)||(!home&&hg===0))?1:0;await q('UPDATE players SET apps=apps+1,minutes=minutes+90,goals=goals+$1,assists=assists+$2,yellow_cards=yellow_cards+$3,red_cards=red_cards+$4,clean_sheets=clean_sheets+$5 WHERE id=$6',[goals,assists,yellow,red,clean,p.id]);}
- return {id:saved.rows[0].id,...result,sha256:digest,createdAt:saved.rows[0].created_at};
-}
-app.post('/api/competitions/:id/simulate',member,async(req,res)=>{const ids=[Number(req.body.homeClubId),Number(req.body.awayClubId)];if(!ids[0]||!ids[1]||ids[0]===ids[1])return res.status(400).json({error:'Elige dos clubes diferentes.'});try{res.status(201).json({simulation:await playMatch(req.params.id,ids[0],ids[1])});}catch(e){res.status(e.status||500).json({error:e.status?e.message:'No se pudo simular el partido.'});}});
-app.get('/api/competitions/:id/simulations',member,async(req,res)=>{const r=await q('SELECT s.id,s.home_goals,s.away_goals,s.sha256,s.created_at,h.name home_name,a.name away_name FROM simulations s JOIN clubs h ON h.id=s.home_club_id JOIN clubs a ON a.id=s.away_club_id WHERE s.competition_id=$1 ORDER BY s.created_at DESC LIMIT 100',[req.params.id]);res.json({simulations:r.rows});});
-app.get('/api/simulations/:id/verify',async(req,res)=>{const r=await q('SELECT result,sha256,competition_id FROM simulations WHERE id=$1',[req.params.id]);if(!r.rowCount)return res.status(404).json({error:'Simulación no encontrada.'});if(req.session.user?.role!=='admin'){const saved=req.session.competitionKeys?.[String(r.rows[0].competition_id)];const c=await q('SELECT access_key_hash FROM competitions WHERE id=$1',[r.rows[0].competition_id]);if(!saved||!c.rowCount||saved!==c.rows[0].access_key_hash)return res.status(403).json({error:'No tienes acceso a esta competición.'});}const actual=hash(r.rows[0].result);res.json({valid:actual===r.rows[0].sha256,storedHash:r.rows[0].sha256,computedHash:actual});});
-app.get('/api/competitions/:id/standings',member,async(req,res)=>{const r=await q('SELECT c.id,c.name,COALESCE(SUM(CASE WHEN s.home_club_id=c.id THEN 1 WHEN s.away_club_id=c.id THEN 1 ELSE 0 END),0)::int pj,COALESCE(SUM(CASE WHEN s.home_club_id=c.id AND s.home_goals>s.away_goals OR s.away_club_id=c.id AND s.away_goals>s.home_goals THEN 1 ELSE 0 END),0)::int wins,COALESCE(SUM(CASE WHEN s.home_goals=s.away_goals AND (s.home_club_id=c.id OR s.away_club_id=c.id) THEN 1 ELSE 0 END),0)::int draws,COALESCE(SUM(CASE WHEN s.home_club_id=c.id AND s.home_goals<s.away_goals OR s.away_club_id=c.id AND s.away_goals<s.home_goals THEN 1 ELSE 0 END),0)::int losses,COALESCE(SUM(CASE WHEN s.home_club_id=c.id THEN s.home_goals WHEN s.away_club_id=c.id THEN s.away_goals ELSE 0 END),0)::int gf,COALESCE(SUM(CASE WHEN s.home_club_id=c.id THEN s.away_goals WHEN s.away_club_id=c.id THEN s.home_goals ELSE 0 END),0)::int gc FROM clubs c LEFT JOIN simulations s ON s.competition_id=c.competition_id AND (s.home_club_id=c.id OR s.away_club_id=c.id) WHERE c.competition_id=$1 GROUP BY c.id,c.name',[req.params.id]);res.json({standings:r.rows.map(x=>({...x,gd:x.gf-x.gc,points:x.wins*3+x.draws})).sort((a,b)=>b.points-a.points||b.gd-a.gd||b.gf-a.gf)});});
-app.get('/api/competitions/:id/stats',member,async(req,res)=>{const r=await q('SELECT COUNT(*)::int matches,COALESCE(SUM(home_goals+away_goals),0)::int goals,COALESCE(ROUND(AVG(home_goals+away_goals),2),0)::float goals_per_match,COALESCE(MAX(home_goals+away_goals),0)::int most_goals FROM simulations WHERE competition_id=$1',[req.params.id]);res.json({stats:r.rows[0]});});
-app.get('/api/competitions/:id/audit',member,async(req,res)=>{const r=await q('SELECT id,sha256,created_at FROM simulations WHERE competition_id=$1 ORDER BY id',[req.params.id]);res.json({records:r.rows,total:r.rowCount});});
+const express = require('express');
+const helmet = require('helmet');
+const path = require('path');
 
-async function ensureExtendedSchema(){
- await q(`
- ALTER TABLE clubs ADD COLUMN IF NOT EXISTS logo_url TEXT;
- ALTER TABLE clubs ADD COLUMN IF NOT EXISTS media_url TEXT;
- ALTER TABLE clubs ADD COLUMN IF NOT EXISTS stadium_name VARCHAR(100);
- ALTER TABLE clubs ADD COLUMN IF NOT EXISTS division VARCHAR(60);
- CREATE TABLE IF NOT EXISTS players(
-  id BIGSERIAL PRIMARY KEY, competition_id BIGINT NOT NULL REFERENCES competitions(id) ON DELETE CASCADE,
-  club_id BIGINT NOT NULL REFERENCES clubs(id) ON DELETE CASCADE, name VARCHAR(100) NOT NULL,
-  number INT, position VARCHAR(8) NOT NULL DEFAULT 'MC', overall INT NOT NULL DEFAULT 60 CHECK(overall BETWEEN 1 AND 99),
-  primary_role VARCHAR(30), secondary_role VARCHAR(30), tertiary_role VARCHAR(30), quaternary_role VARCHAR(30),
-  apps INT NOT NULL DEFAULT 0, goals INT NOT NULL DEFAULT 0, assists INT NOT NULL DEFAULT 0,
-  clean_sheets INT NOT NULL DEFAULT 0, minutes INT NOT NULL DEFAULT 0, yellow_cards INT NOT NULL DEFAULT 0,
-  red_cards INT NOT NULL DEFAULT 0, created_at TIMESTAMPTZ DEFAULT NOW()
- );
- CREATE INDEX IF NOT EXISTS players_competition_idx ON players(competition_id);
- CREATE TABLE IF NOT EXISTS fixtures(
-  id BIGSERIAL PRIMARY KEY, competition_id BIGINT NOT NULL REFERENCES competitions(id) ON DELETE CASCADE,
-  round_no INT NOT NULL, home_club_id BIGINT NOT NULL REFERENCES clubs(id) ON DELETE CASCADE,
-  away_club_id BIGINT NOT NULL REFERENCES clubs(id) ON DELETE CASCADE,
-  played_simulation_id BIGINT REFERENCES simulations(id) ON DELETE SET NULL,
-  status VARCHAR(12) NOT NULL DEFAULT 'scheduled', created_at TIMESTAMPTZ DEFAULT NOW(),
-  UNIQUE(competition_id,round_no,home_club_id,away_club_id)
- );
- CREATE TABLE IF NOT EXISTS lineups(
-  id BIGSERIAL PRIMARY KEY, competition_id BIGINT NOT NULL REFERENCES competitions(id) ON DELETE CASCADE,
-  club_id BIGINT NOT NULL REFERENCES clubs(id) ON DELETE CASCADE, formation VARCHAR(20) NOT NULL DEFAULT '4-3-3',
-  starters JSONB NOT NULL DEFAULT '[]'::jsonb, substitutes JSONB NOT NULL DEFAULT '[]'::jsonb,
-  updated_at TIMESTAMPTZ DEFAULT NOW(), UNIQUE(club_id)
- );
- CREATE TABLE IF NOT EXISTS stadiums(
-  id BIGSERIAL PRIMARY KEY, competition_id BIGINT NOT NULL REFERENCES competitions(id) ON DELETE CASCADE,
-  club_id BIGINT REFERENCES clubs(id) ON DELETE SET NULL, name VARCHAR(100) NOT NULL,
-  capacity INT NOT NULL DEFAULT 10000, city VARCHAR(100), created_at TIMESTAMPTZ DEFAULT NOW()
- );
- CREATE TABLE IF NOT EXISTS discipline_records(
-  id BIGSERIAL PRIMARY KEY, competition_id BIGINT NOT NULL REFERENCES competitions(id) ON DELETE CASCADE,
-  player_id BIGINT NOT NULL REFERENCES players(id) ON DELETE CASCADE, kind VARCHAR(20) NOT NULL CHECK(kind IN('injury','suspension')),
-  detail VARCHAR(180) NOT NULL, matches_remaining INT NOT NULL DEFAULT 1, created_at TIMESTAMPTZ DEFAULT NOW()
- );
- `);
+const app = express();
+const PORT = Number(process.env.PORT || 3000);
+app.disable('x-powered-by');
+app.use(helmet({ contentSecurityPolicy: false, crossOriginResourcePolicy: { policy: 'cross-origin' } }));
+app.use(express.json({ limit: '2mb' }));
+app.use(express.static(path.join(__dirname, '..', 'public'), { extensions: ['html'] }));
+
+const attempts = new Map();
+function rateLimit(req, res, next) {
+  const key = req.ip || 'unknown';
+  const now = Date.now();
+  const entry = attempts.get(key) || { count: 0, reset: now + 60_000 };
+  if (now > entry.reset) { entry.count = 0; entry.reset = now + 60_000; }
+  entry.count += 1;
+  attempts.set(key, entry);
+  if (entry.count > 5) return res.status(429).json({ error: 'Has realizado muchas generaciones. Espera un minuto e inténtalo de nuevo.' });
+  next();
 }
 
-app.get('/api/competitions/:id/calendar',member,async(req,res)=>{const r=await q('SELECT f.id,f.round_no,f.status,h.name home_name,a.name away_name,f.played_simulation_id,s.home_goals,s.away_goals FROM fixtures f JOIN clubs h ON h.id=f.home_club_id JOIN clubs a ON a.id=f.away_club_id LEFT JOIN simulations s ON s.id=f.played_simulation_id WHERE f.competition_id=$1 ORDER BY f.round_no,f.id',[req.params.id]);res.json({fixtures:r.rows});});
-app.post('/api/competitions/:id/calendar/generate',member,async(req,res)=>{const existing=await q('SELECT COUNT(*)::int n FROM fixtures WHERE competition_id=$1',[req.params.id]);if(existing.rows[0].n)return res.status(409).json({error:'Ya existe un calendario. No se duplicó.'});const cr=await q('SELECT id FROM clubs WHERE competition_id=$1 ORDER BY id',[req.params.id]);if(cr.rowCount<2)return res.status(400).json({error:'Necesitas al menos dos clubes.'});let ids=cr.rows.map(x=>Number(x.id));if(ids.length%2)ids.push(null);const total=ids.length,rounds=total-1,half=total/2,format=(await q('SELECT format FROM competitions WHERE id=$1',[req.params.id])).rows[0]?.format,double=['liga_dos_vueltas','segunda_division'].includes(format);if(!['liga_una_vuelta','liga_dos_vueltas','segunda_division','triangular','liguilla'].includes(format))return res.status(400).json({error:'El generador actual crea calendarios de liga. Este formato necesita un calendario específico.'});for(let r=0;r<rounds;r++){for(let i=0;i<half;i++){const home=ids[i],away=ids[total-1-i];if(home&&away)await q('INSERT INTO fixtures(competition_id,round_no,home_club_id,away_club_id) VALUES($1,$2,$3,$4)',[req.params.id,r+1,home,away]);}ids=[ids[0],ids[total-1],...ids.slice(1,total-1)];}if(double){const first=await q('SELECT round_no,home_club_id,away_club_id FROM fixtures WHERE competition_id=$1 ORDER BY round_no',[req.params.id]);for(const f of first.rows)await q('INSERT INTO fixtures(competition_id,round_no,home_club_id,away_club_id) VALUES($1,$2,$3,$4)',[req.params.id,f.round_no+rounds,f.away_club_id,f.home_club_id]);}const n=await q('SELECT COUNT(*)::int n FROM fixtures WHERE competition_id=$1',[req.params.id]);res.status(201).json({ok:true,rounds:rounds*(double?2:1),matches:n.rows[0].n});});
-app.post('/api/competitions/:id/calendar/:fixtureId/simulate',member,async(req,res)=>{const f=await q('SELECT * FROM fixtures WHERE id=$1 AND competition_id=$2',[req.params.fixtureId,req.params.id]);if(!f.rowCount)return res.status(404).json({error:'Partido del calendario no encontrado.'});if(f.rows[0].played_simulation_id)return res.status(409).json({error:'Este partido ya fue simulado.'});try{const simulation=await playMatch(req.params.id,f.rows[0].home_club_id,f.rows[0].away_club_id);await q("UPDATE fixtures SET status='played',played_simulation_id=$1 WHERE id=$2",[simulation.id,req.params.fixtureId]);res.status(201).json({simulation});}catch(e){res.status(e.status||500).json({error:e.status?e.message:'No se pudo simular el partido.'});}});
-app.get('/api/competitions/:id/players',member,async(req,res)=>{const r=await q('SELECT p.*,c.name club_name FROM players p JOIN clubs c ON c.id=p.club_id WHERE p.competition_id=$1 ORDER BY c.name,p.position,p.number NULLS LAST,p.name',[req.params.id]);res.json({players:r.rows});});
-app.post('/api/competitions/:id/players',member,async(req,res)=>{const b=req.body,name=String(b.name||'').trim(),clubId=Number(b.clubId),position=String(b.position||'MC').toUpperCase(),overall=Math.max(1,Math.min(99,Number(b.overall)||60));if(name.length<2||name.length>100||!clubId||!['POR','DFC','LI','LD','MCD','MC','MCO','EI','ED','DC','SD'].includes(position))return res.status(400).json({error:'Revisa nombre, club y posición.'});const c=await q('SELECT id FROM clubs WHERE id=$1 AND competition_id=$2',[clubId,req.params.id]);if(!c.rowCount)return res.status(400).json({error:'El club no pertenece a esta competición.'});const r=await q('INSERT INTO players(competition_id,club_id,name,number,position,overall,primary_role,secondary_role,tertiary_role,quaternary_role) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING *',[req.params.id,clubId,name,b.number?Number(b.number):null,position,overall,b.primaryRole||null,b.secondaryRole||null,b.tertiaryRole||null,b.quaternaryRole||null]);res.status(201).json({player:r.rows[0]});});
-app.put('/api/players/:playerId',async(req,res)=>{const b=req.body;const p=await q('SELECT competition_id FROM players WHERE id=$1',[req.params.playerId]);if(!p.rowCount)return res.status(404).json({error:'Jugador no encontrado.'});if(req.session.user?.role!=='admin'){const saved=req.session.competitionKeys?.[String(p.rows[0].competition_id)],c=await q('SELECT access_key_hash FROM competitions WHERE id=$1',[p.rows[0].competition_id]);if(!saved||!c.rowCount||saved!==c.rows[0].access_key_hash)return res.status(403).json({error:'Sin acceso a esta competición.'});}const r=await q('UPDATE players SET name=COALESCE($1,name),number=$2,position=COALESCE($3,position),overall=COALESCE($4,overall),primary_role=$5,secondary_role=$6,tertiary_role=$7,quaternary_role=$8,club_id=COALESCE($9,club_id) WHERE id=$10 RETURNING *',[b.name?String(b.name).trim():null,b.number?Number(b.number):null,b.position?String(b.position).toUpperCase():null,b.overall?Math.max(1,Math.min(99,Number(b.overall))):null,b.primaryRole||null,b.secondaryRole||null,b.tertiaryRole||null,b.quaternaryRole||null,b.clubId?Number(b.clubId):null,req.params.playerId]);res.json({player:r.rows[0]});});
-app.get('/api/competitions/:id/lineups/:clubId',member,async(req,res)=>{const r=await q('SELECT * FROM lineups WHERE competition_id=$1 AND club_id=$2',[req.params.id,req.params.clubId]);res.json({lineup:r.rows[0]||null});});
-app.put('/api/competitions/:id/lineups/:clubId',member,async(req,res)=>{const b=req.body,formation=String(b.formation||'4-3-3'),starters=Array.isArray(b.starters)?b.starters:[],substitutes=Array.isArray(b.substitutes)?b.substitutes:[];const c=await q('SELECT id FROM clubs WHERE id=$1 AND competition_id=$2',[req.params.clubId,req.params.id]);if(!c.rowCount)return res.status(404).json({error:'Club no encontrado.'});const r=await q('INSERT INTO lineups(competition_id,club_id,formation,starters,substitutes) VALUES($1,$2,$3,$4,$5) ON CONFLICT(club_id) DO UPDATE SET formation=EXCLUDED.formation,starters=EXCLUDED.starters,substitutes=EXCLUDED.substitutes,updated_at=NOW() RETURNING *',[req.params.id,req.params.clubId,formation,JSON.stringify(starters),JSON.stringify(substitutes)]);res.json({lineup:r.rows[0]});});
-app.get('/api/competitions/:id/stadiums',member,async(req,res)=>{const r=await q('SELECT s.*,c.name club_name FROM stadiums s LEFT JOIN clubs c ON c.id=s.club_id WHERE s.competition_id=$1 ORDER BY s.name',[req.params.id]);res.json({stadiums:r.rows});});
-app.post('/api/competitions/:id/stadiums',member,async(req,res)=>{const b=req.body,n=String(b.name||'').trim();if(n.length<2||n.length>100)return res.status(400).json({error:'Nombre de estadio inválido.'});const r=await q('INSERT INTO stadiums(competition_id,club_id,name,capacity,city) VALUES($1,$2,$3,$4,$5) RETURNING *',[req.params.id,b.clubId?Number(b.clubId):null,n,Math.max(0,Number(b.capacity)||10000),String(b.city||'').slice(0,100)]);res.status(201).json({stadium:r.rows[0]});});
-app.get('/api/competitions/:id/discipline',member,async(req,res)=>{const r=await q("SELECT d.*,p.name player_name,c.name club_name FROM discipline_records d JOIN players p ON p.id=d.player_id JOIN clubs c ON c.id=p.club_id WHERE d.competition_id=$1 ORDER BY d.created_at DESC",[req.params.id]);res.json({records:r.rows});});
-app.post('/api/competitions/:id/discipline',member,async(req,res)=>{const b=req.body,kind=String(b.kind||''),detail=String(b.detail||'').trim(),playerId=Number(b.playerId);if(!['injury','suspension'].includes(kind)||!playerId||detail.length<2)return res.status(400).json({error:'Datos del registro no válidos.'});const p=await q('SELECT id FROM players WHERE id=$1 AND competition_id=$2',[playerId,req.params.id]);if(!p.rowCount)return res.status(400).json({error:'Jugador no válido.'});const r=await q('INSERT INTO discipline_records(competition_id,player_id,kind,detail,matches_remaining) VALUES($1,$2,$3,$4,$5) RETURNING *',[req.params.id,playerId,kind,detail,Math.max(1,Number(b.matchesRemaining)||1)]);res.status(201).json({record:r.rows[0]});});
+app.get('/api/status', (req, res) => {
+  res.json({ ready: Boolean(process.env.OPENAI_API_KEY), model: process.env.OPENAI_IMAGE_MODEL || 'gpt-image-2.6-flare' });
+});
 
-app.get('/api/health',async(req,res)=>{await q('SELECT 1');res.json({ok:true,service:'G.O.A.T.'});});
-app.use((e,req,res,next)=>{console.error(e);res.status(500).json({error:'Error interno.'});});
-ensureExtendedSchema().then(()=>app.listen(Number(process.env.PORT)||3000,()=>console.log('G.O.A.T. escuchando.'))).catch(e=>{console.error('No se pudo preparar el esquema ampliado:',e);process.exit(1)});
+app.post('/api/generate', rateLimit, async (req, res) => {
+  const apiKey = process.env.OPENAI_API_KEY;
+  if (!apiKey) return res.status(503).json({ error: 'La IA todavía no está conectada. El administrador debe configurar OPENAI_API_KEY en el hosting.' });
+
+  const prompt = String(req.body?.prompt || '').trim();
+  const sizeChoice = String(req.body?.size || 'portrait');
+  const sizeMap = { portrait: '1024x1536', square: '1024x1024', landscape: '1536x1024' };
+  if (prompt.length < 8 || prompt.length > 5000) {
+    return res.status(400).json({ error: 'Describe tu diseño con al menos 8 caracteres y máximo 5.000.' });
+  }
+  const size = sizeMap[sizeChoice] || sizeMap.portrait;
+
+  try {
+    const response = await fetch('https://api.openai.com/v1/images/generations', {
+      method: 'POST',
+      headers: { Authorization: 'Bearer ' + apiKey, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        model: process.env.OPENAI_IMAGE_MODEL || 'gpt-image-2.6-flare',
+        prompt,
+        size,
+        n: 1,
+        quality: 'high',
+        output_format: 'png'
+      })
+    });
+    const data = await response.json();
+    if (!response.ok) {
+      const message = data?.error?.message || 'El servicio de imágenes no pudo completar la generación.';
+      const status = response.status === 429 ? 429 : 502;
+      return res.status(status).json({ error: message });
+    }
+    const image = data?.data?.[0]?.b64_json;
+    if (!image) return res.status(502).json({ error: 'La IA respondió sin una imagen. Inténtalo otra vez.' });
+    res.json({ image: 'data:image/png;base64,' + image, revisedPrompt: data.data[0].revised_prompt || null });
+  } catch (error) {
+    console.error('Image generation error:', error.message);
+    res.status(502).json({ error: 'No se pudo conectar con el servicio de imágenes. Comprueba el servidor e inténtalo de nuevo.' });
+  }
+});
+
+app.get('*', (req, res) => res.sendFile(path.join(__dirname, '..', 'public', 'index.html')));
+app.listen(PORT, () => console.log('FOOTBALL ART AI activo en el puerto ' + PORT));

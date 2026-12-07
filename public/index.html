@@ -1,10 +1,89 @@
-<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#07131f"><title>G.O.A.T. · Football Simulator</title><link rel="stylesheet" href="/style.css"></head><body><div class="app"><aside class="side"><div class="brand">G.O.A.T.<b> SIM</b><small>FOOTBALL SIMULATOR</small></div><nav id="views" class="nav" hidden><button type="button" data-view="home"><span>⌂</span>Inicio</button><button type="button" data-view="clubs"><span>◈</span>Clubes</button><button type="button" data-view="players"><span>♟</span>Jugadores</button><button type="button" data-view="squads"><span>👥</span>Plantillas</button><button type="button" data-view="lineups"><span>📋</span>Alineaciones</button><button type="button" data-view="competitions"><span>🏆</span>Competiciones</button><button type="button" data-view="calendar"><span>▦</span>Calendario</button><button type="button" data-view="play"><span>⚽</span>Partidos</button><button type="button" data-view="standings"><span>▤</span>Clasificación</button><button type="button" data-view="discipline"><span>🩺</span>Lesiones y sanciones</button><button type="button" data-view="stats"><span>📊</span>Estadísticas</button><button type="button" data-view="awards"><span>🥇</span>Premios</button><button type="button" data-view="stadiums"><span>🏟️</span>Estadios</button><button type="button" data-view="history"><span>◷</span>Historial</button><button type="button" data-view="settings"><span>⚙</span>Configuración</button><button type="button" data-view="audit"><span>⌁</span>Auditoría SHA-256</button></nav><p class="side-note">Tu universo de fútbol. Cada competición, una historia.</p></aside><div class="main"><header class="top"><small id="sectionLabel">CENTRO DE OPERACIONES</small><div id="session"></div></header><nav id="mobileViews" class="mobilebar" hidden><button type="button" data-view="home"><span>⌂</span>Inicio</button><button type="button" data-view="clubs"><span>◈</span>Clubes</button><button type="button" data-view="players"><span>♟</span>Jugadores</button><button type="button" data-view="squads"><span>👥</span>Plantillas</button><button type="button" data-view="lineups"><span>📋</span>Alineaciones</button><button type="button" data-view="competitions"><span>🏆</span>Competiciones</button><button type="button" data-view="calendar"><span>▦</span>Calendario</button><button type="button" data-view="play"><span>⚽</span>Partidos</button><button type="button" data-view="standings"><span>▤</span>Clasificación</button><button type="button" data-view="discipline"><span>🩺</span>Lesiones y sanciones</button><button type="button" data-view="stats"><span>📊</span>Estadísticas</button><button type="button" data-view="awards"><span>🥇</span>Premios</button><button type="button" data-view="stadiums"><span>🏟️</span>Estadios</button><button type="button" data-view="history"><span>◷</span>Historial</button><button type="button" data-view="settings"><span>⚙</span>Configuración</button><button type="button" data-view="audit"><span>⌁</span>Auditoría SHA-256</button></nav><main class="content">
-<section id="adminLogin" class="panel auth" hidden><p class="tag">ACCESO RESTRINGIDO</p><h2>Administración G.O.A.T.</h2><form id="authForm"><label>Usuario<input name="username" minlength="3" maxlength="32" required autocomplete="username"></label><label>Contraseña<input name="password" type="password" minlength="10" required autocomplete="current-password"></label><button class="primary">Entrar como administrador</button><button type="button" class="secondary" id="closeAdmin">Cancelar</button></form></section>
-<section id="app"><div class="heading"><div><p class="tag">CENTRO DE MANDO</p><h1>Bienvenido a <em>G.O.A.T.</em></h1><p class="muted">Elige una competición e introduce su clave para acceder. No necesitas crear una cuenta.</p></div><span id="role" class="pill"></span></div>
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#080d18">
+<meta name="description" content="FOOTBALL ART AI: crea diseños de fútbol con inteligencia artificial y diseña tus propias cartas.">
+<title>FOOTBALL ART AI</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<div class="shell">
+  <aside class="sidebar">
+    <a class="brand" href="#"><span class="brand-mark">FA</span><span>FOOTBALL <b>ART AI</b><small>THE FOOTBALL DESIGN STUDIO</small></span></a>
+    <div class="nav-label">ESTUDIO CREATIVO</div>
+    <button class="nav-item active" data-tab="ai"><span>✦</span> Generador IA</button>
+    <button class="nav-item" data-tab="editor"><span>▧</span> Editor de cartas</button>
+    <button class="nav-item" data-tab="gallery"><span>▦</span> Mis creaciones</button>
+    <div class="sidebar-bottom"><span class="status-dot"></span><span id="connectionText">Comprobando motor IA...</span><small>Diseña. Crea. Comparte.</small></div>
+  </aside>
 
-<section id="admin" class="panel" hidden><h2>Crear competición</h2><form id="create" class="line"><label>Nombre<input name="name" required></label><label>Temporada<input name="season" required placeholder="2026/27"></label><label>Formato<select name="format"><optgroup label="Ligas"><option value="liga_una_vuelta">Liga a una vuelta</option><option value="liga_dos_vueltas">Liga a dos vueltas</option><option value="segunda_division">Segunda División</option><option value="liga_playoffs">Liga + playoffs</option><option value="playoffs_ascenso">Playoffs de ascenso</option><option value="liguilla">Liguilla</option></optgroup><optgroup label="Copas y eliminatorias"><option value="super_copa_europa">Super Copa de Europa</option><option value="eliminacion_directa">Eliminación directa</option><option value="doble_partido">Eliminación a doble partido</option><option value="copa_ida_vuelta">Copa con ida y vuelta</option><option value="repechaje">Torneo de repechaje</option><option value="playoffs">Playoffs</option><option value="triangular">Torneo triangular</option></optgroup><optgroup label="Grupos y torneos internacionales"><option value="grupos_eliminatorias">Fase de grupos + eliminatorias</option><option value="grupos_cuadrangular">Grupos + cuadrangular final</option><option value="mundial">Formato Mundial</option><option value="eurocopa">Formato Eurocopa</option><option value="copa_america">Formato Copa América</option><option value="nations_league">Nations League</option><option value="clasificatorias">Clasificatorias internacionales</option><option value="amistosos">Amistosos internacionales</option></optgroup></select></label><button class="primary">Crear</button></form><p id="key" class="notice" hidden></p></section>
-<div class="layout"><section class="panel"><h2>Competiciones disponibles</h2><p class="muted">Selecciona una competición e introduce su clave privada.</p><div id="comps"></div></section>
-<section id="work" class="panel" hidden><div class="heading"><h2 id="compName"></h2><span id="season" class="pill"></span><div class="work-actions"><button type="button" id="switchCompetition" class="secondary">Cambiar competición</button><button type="button" id="changeKey" class="secondary" hidden>Renovar clave de acceso</button></div></div>
-<div id="home" class="moduleView"><h3>Centro de competición</h3><p class="muted">Gestiona clubes y consulta los partidos, clasificación, estadísticas e integridad de los resultados.</p><div id="homeSummary"></div></div>
-<div id="players" class="moduleView" hidden><h3>Registro de jugadores</h3><form id="playerForm" class="line"><label>Nombre<input name="name" required></label><label>Club<select name="clubId" id="playerClub" required></select></label><label>Dorsal<input name="number" type="number" min="1" max="99"></label><label>Posición<select name="position"><option>POR</option><option>DFC</option><option>LI</option><option>LD</option><option>MCD</option><option>MC</option><option>MCO</option><option>EI</option><option>ED</option><option>DC</option><option>SD</option></select></label><label>Media<input name="overall" type="number" min="1" max="99" value="60"></label><button class="primary">Registrar jugador</button></form><div id="playerList"></div></div><div id="squads" class="moduleView" hidden><h3>Plantillas por club</h3><label>Seleccionar club<select id="squadClub"></select></label><div id="squadList"></div></div><div id="lineups" class="moduleView" hidden><h3>Alineaciones</h3><label>Club<select id="lineupClub"></select></label><form id="lineupForm"><label>Formación<select name="formation"><option>4-3-3</option><option>4-4-2</option><option>4-2-3-1</option><option>3-5-2</option><option>3-4-3</option><option>5-3-2</option></select></label><label>Titulares (un jugador por línea)<textarea name="starters" rows="6" placeholder="Escribe los nombres de los titulares"></textarea></label><label>Suplentes (un jugador por línea)<textarea name="substitutes" rows="4" placeholder="Escribe los nombres de los suplentes"></textarea></label><button class="primary">Guardar alineación</button></form><div id="lineupStatus"></div></div><div id="competitions" class="moduleView" hidden><h3>Ficha de competición</h3><div id="competitionDetails"></div></div><div id="calendar" class="moduleView" hidden><h3>Calendario de competición</h3><p class="muted">Genera el calendario de liga a una vuelta o dos vueltas según el formato de la competición.</p><button type="button" class="primary" id="generateCalendar">Generar calendario</button><div id="calendarList"></div></div><div id="discipline" class="moduleView" hidden><h3>Lesiones y sanciones</h3><form id="disciplineForm"><label>Jugador<select name="playerId" id="disciplinePlayer" required></select></label><label>Tipo<select name="kind"><option value="injury">Lesión</option><option value="suspension">Sanción</option></select></label><label>Detalle<input name="detail" required placeholder="Descripción"></label><label>Partidos restantes<input name="matchesRemaining" type="number" min="1" value="1"></label><button class="primary">Registrar incidencia</button></form><div id="disciplineList"></div></div><div id="awards" class="moduleView" hidden><h3>Premios y líderes estadísticos</h3><div id="awardLeaders"></div></div><div id="stadiums" class="moduleView" hidden><h3>Estadios</h3><form id="stadiumForm" class="line"><label>Nombre<input name="name" required></label><label>Club<select name="clubId" id="stadiumClub"></select></label><label>Capacidad<input name="capacity" type="number" min="0" value="10000"></label><label>Ciudad<input name="city"></label><button class="primary">Añadir estadio</button></form><div id="stadiumList"></div></div><div id="settings" class="moduleView" hidden><h3>Configuración</h3><div id="settingsDetails"></div><p class="muted">Las claves de acceso y la creación de competiciones se administran desde el acceso de administrador.</p></div><div id="clubs"><form id="clubForm" class="line"><label>Club<input name="name" required></label><label>Fuerza 1-99<input name="strength" type="number" min="1" max="99" value="65"></label><button class="primary">Añadir</button></form><div id="clubList"></div></div>
-<div id="play" hidden><form id="simForm"><label>Local<select name="homeClubId" required></select></label><label>Visitante<select name="awayClubId" required></select></label><button class="primary">⚽ Simular partido</button></form><div id="result" class="result" hidden></div></div><div id="standings" hidden></div><div id="stats" hidden></div><div id="history" hidden></div><div id="audit" hidden></div></section></div></section><div id="toast"></div></main><footer><button type="button" class="secondary" id="adminAccess">Acceso administrador</button><span>G.O.A.T. · La competición la creas tú.</span></footer></div></div><script src="/app.js"></script></body></html>
+  <main class="main">
+    <header class="topbar"><div><span class="eyebrow">FOOTBALL DESIGN LAB</span><h1 id="pageTitle">Generador de imágenes</h1></div><div class="top-pill">✦ POWERED BY OPENAI</div></header>
+
+    <section id="tab-ai" class="tab-panel active">
+      <div class="hero">
+        <div class="hero-copy"><span class="eyebrow">TU IMAGINACIÓN, SIN LÍMITES</span><h2>El fútbol también<br><em>se diseña.</em></h2><p>Crea pósteres, anuncios, cartas, fotografías deportivas y conceptos visuales con inteligencia artificial.</p></div>
+        <div class="hero-orbit"><div class="orbit-ball">⚽</div><span>CREATE<br>YOUR<br>VISION</span></div>
+      </div>
+      <div class="studio-grid">
+        <section class="panel prompt-panel">
+          <div class="panel-head"><div><span class="step">01 / IDEA</span><h3>¿Qué vamos a crear?</h3></div><span class="spark">✦</span></div>
+          <label class="field-label" for="stylePreset">Tipo de diseño</label>
+          <select id="stylePreset">
+            <option value="">Diseño libre</option>
+            <option value="Una carta de jugador de fútbol coleccionable, diseño premium y composición vertical.">Carta de jugador</option>
+            <option value="Un póster cinematográfico de fútbol, iluminación de estadio y composición editorial.">Póster futbolístico</option>
+            <option value="Un anuncio profesional de fichaje de un futbolista para un club.">Anuncio de fichaje</option>
+            <option value="Una fotografía deportiva editorial realista durante un partido de fútbol.">Fotografía deportiva</option>
+            <option value="Un anuncio elegante de renovación de contrato de un futbolista.">Anuncio de renovación</option>
+            <option value="Un diseño de celebración de un premio individual de fútbol.">Premio y gala</option>
+            <option value="Un concepto visual de escudo y equipación de un club de fútbol.">Club y equipación</option>
+          </select>
+          <label class="field-label" for="prompt">Describe tu diseño</label>
+          <textarea id="prompt" maxlength="5000" rows="7" placeholder="Ejemplo: Un póster épico de un delantero ficticio con uniforme azul y dorado, entrando al estadio bajo luces intensas, fotografía deportiva cinematográfica, sin texto..."></textarea>
+          <div class="prompt-foot"><span>Cuanto más detalles, mejor resultado.</span><span id="charCount">0 / 5000</span></div>
+          <div class="quick-tags"><button type="button" class="tag-btn" data-prompt="Estilo cinematográfico, iluminación dramática">Cinematográfico</button><button type="button" class="tag-btn" data-prompt="Diseño minimalista, elegante y moderno">Minimalista</button><button type="button" class="tag-btn" data-prompt="Fotografía hiperrealista, alta definición">Realista</button></div>
+          <div class="options-row"><div><label class="field-label" for="imageSize">Formato</label><select id="imageSize"><option value="portrait">Vertical · 2:3</option><option value="square">Cuadrado · 1:1</option><option value="landscape">Horizontal · 3:2</option></select></div><div class="format-note">PNG · Alta calidad</div></div>
+          <button id="generateBtn" class="primary-btn"><span>✦</span> Generar imagen</button>
+          <p class="fine-print">La generación utiliza IA y puede tardar un poco. El uso de la API puede tener coste.</p>
+        </section>
+        <section class="panel preview-panel">
+          <div class="panel-head"><div><span class="step">02 / RESULTADO</span><h3>Tu creación</h3></div><span class="live-label"><i></i> PREVIEW</span></div>
+          <div id="previewEmpty" class="preview-empty"><div class="empty-icon">✦</div><h4>Tu próxima obra empieza aquí</h4><p>Escribe una idea y pulsa «Generar imagen» para verla en este espacio.</p></div>
+          <div id="loadingState" class="loading-state" hidden><div class="loader"></div><b>Creando tu diseño...</b><span>La IA está trabajando en tu idea.</span></div>
+          <div id="previewResult" class="preview-result" hidden><img id="generatedImage" alt="Imagen generada por IA"><div class="result-actions"><button id="downloadGenerated" class="primary-btn">↓ Descargar PNG</button><button id="sendToEditor" class="outline-btn">Abrir en editor</button></div></div>
+          <p id="generationError" class="error-text" hidden></p>
+        </section>
+      </div>
+    </section>
+
+    <section id="tab-editor" class="tab-panel" hidden>
+      <div class="section-intro"><span class="eyebrow">DISEÑO A TU MANERA</span><h2>Editor de <em>cartas</em></h2><p>Sube una imagen y crea una carta de fútbol personalizada. Todo se compone en tu navegador.</p></div>
+      <div class="editor-grid">
+        <section class="panel editor-controls">
+          <h3>Personaliza tu carta</h3>
+          <label class="field-label" for="uploadImage">Imagen del jugador o diseño</label><input id="uploadImage" type="file" accept="image/png,image/jpeg,image/webp">
+          <div class="two-fields"><div><label class="field-label" for="cardName">Nombre</label><input id="cardName" maxlength="32" placeholder="NOMBRE DEL JUGADOR"></div><div><label class="field-label" for="cardRating">Media</label><input id="cardRating" type="number" min="1" max="99" value="95"></div></div>
+          <div class="two-fields"><div><label class="field-label" for="cardPosition">Posición</label><input id="cardPosition" maxlength="5" value="DC"></div><div><label class="field-label" for="cardClub">Club</label><input id="cardClub" maxlength="30" placeholder="TU CLUB"></div></div>
+          <label class="field-label" for="cardTheme">Diseño de carta</label><select id="cardTheme"><option value="gold">Ultimate Gold</option><option value="blue">Blue Legend</option><option value="red">Crimson Elite</option><option value="dark">Black Edition</option><option value="green">Emerald</option></select>
+          <div class="two-fields"><div><label class="field-label" for="statPace">RIT</label><input id="statPace" type="number" min="1" max="99" value="92"></div><div><label class="field-label" for="statShot">TIR</label><input id="statShot" type="number" min="1" max="99" value="94"></div><div><label class="field-label" for="statPass">PAS</label><input id="statPass" type="number" min="1" max="99" value="88"></div></div>
+          <div class="two-fields"><div><label class="field-label" for="statDribble">REG</label><input id="statDribble" type="number" min="1" max="99" value="95"></div><div><label class="field-label" for="statDef">DEF</label><input id="statDef" type="number" min="1" max="99" value="65"></div><div><label class="field-label" for="statPhys">FIS</label><input id="statPhys" type="number" min="1" max="99" value="89"></div></div>
+          <button id="downloadCard" class="primary-btn">↓ Exportar carta PNG</button>
+        </section>
+        <section class="panel card-stage"><span class="step">VISTA PREVIA EN DIRECTO</span><canvas id="cardCanvas" width="900" height="1200" aria-label="Vista previa de la carta personalizada"></canvas></section>
+      </div>
+    </section>
+
+    <section id="tab-gallery" class="tab-panel" hidden>
+      <div class="section-intro"><span class="eyebrow">TU COLECCIÓN</span><h2>Mis <em>creaciones</em></h2><p>Las imágenes generadas en esta sesión aparecen aquí. Descárgalas para conservarlas.</p></div>
+      <div id="galleryGrid" class="gallery-grid"><div class="gallery-empty">Todavía no has creado imágenes en esta sesión.</div></div>
+    </section>
+    <footer><span>FOOTBALL ART AI</span><span>Creado para la creatividad futbolística.</span><span>© 2026</span></footer>
+  </main>
+</div>
+<div id="toast" role="status" aria-live="polite"></div>
+<script src="/app.js"></script>
+</body>
+</html>

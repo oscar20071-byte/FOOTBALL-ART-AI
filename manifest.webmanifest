@@ -1,0 +1,16 @@
+{
+  "id": "./",
+  "name": "WINNER · Tournament Manager",
+  "short_name": "WINNER",
+  "description": "Gestiona clubes, jugadores, competiciones y partidos.",
+  "lang": "es",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#0b1220",
+  "theme_color": "#101a2b",
+  "icons": [
+    { "src": "./icons/winner.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+  ]
+}

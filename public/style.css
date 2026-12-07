@@ -2,3 +2,5 @@
 #views{flex-wrap:wrap}#views button{font-size:12px;padding:9px 11px}.moduleView{padding:8px 0 16px}.moduleView h3{margin-top:4px}.hashbtn{margin:6px 4px 6px 0}.moduleView .muted{max-width:760px}
 
 textarea{background:#0a1321;border:1px solid #35445b;color:white;border-radius:8px;padding:12px;font:inherit;width:100%;resize:vertical}#lineupForm{margin-top:14px}#disciplineForm{max-width:560px;margin:14px 0}.moduleView h4{margin:22px 0 8px;color:var(--lime)}
+
+.danger{background:#8f2936;color:#fff;border:1px solid #bd4654;border-radius:8px;padding:9px 13px;cursor:pointer;font-weight:700}.compCard .danger{margin-top:8px}

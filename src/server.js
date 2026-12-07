@@ -3,7 +3,7 @@ const express=require('express'),session=require('express-session'),PgSession=re
 const {Pool}=require('pg');
 const pool=new Pool({connectionString:process.env.DATABASE_URL,ssl:process.env.DATABASE_SSL==='true'?{rejectUnauthorized:false}:undefined});
 const q=(s,p)=>pool.query(s,p);
-const app=express();
+const app=express();app.set('trust proxy',1);
 const FORMATS=['playoffs_ascenso','liga_una_vuelta','liga_dos_vueltas','segunda_division','super_copa_europa','eliminacion_directa','doble_partido','grupos_eliminatorias','grupos_cuadrangular','playoffs','liga_playoffs','repechaje','copa_ida_vuelta','triangular','liguilla','mundial','eurocopa','copa_america','nations_league','clasificatorias','amistosos'];
 app.use(helmet({contentSecurityPolicy:false}));app.use(express.json({limit:'100kb'}));
 app.use(session({store:new PgSession({pool,tableName:'session',createTableIfMissing:true}),secret:process.env.SESSION_SECRET||'change-this-secret',resave:false,saveUninitialized:false,cookie:{httpOnly:true,sameSite:'lax',secure:process.env.NODE_ENV==='production',maxAge:604800000}}));
